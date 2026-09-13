@@ -66,6 +66,7 @@ static class KitSync
 
     private static SyncPlan CreatePlan(string root, FwConfig config)
     {
+        config.Runtime.ValidateProject(root, config);
         var fwRoot = FrameworkPaths.FromConfig(root, config);
         var inputs = new HashSet<string>(PathComparer())
         {
@@ -74,8 +75,11 @@ static class KitSync
         };
         var files = new List<SyncFile>();
 
-        AddProps(files, inputs, fwRoot, config.GameKitPropsPath(root), config.GameKits(), config.NetAdapter("game"));
-        AddProps(files, inputs, fwRoot, config.HostKitPropsPath(root), config.HostKits(), config.NetAdapter("host"));
+        if (config.Runtime.GenerateCSharp)
+        {
+            AddProps(files, inputs, fwRoot, config.GameKitPropsPath(root), config.GameKits(), config.NetAdapter("game"));
+            AddProps(files, inputs, fwRoot, config.HostKitPropsPath(root), config.HostKits(), config.NetAdapter("host"));
+        }
 
         var projectionRoot = config.GodotFwDir(root);
         var sourceRoot = Path.Combine(fwRoot, "scripts", "fw");
@@ -90,6 +94,10 @@ static class KitSync
             {
                 var relative = Path.GetRelativePath(sourceRoot, source);
                 var normalized = relative.Replace('\\', '/');
+                if (!config.Runtime.GameUsesCSharp && normalized is "rt/_csharp.gd" or "rt/_csharp.gd.uid")
+                {
+                    continue;
+                }
                 var isAnim = normalized.StartsWith("vu/animation/", StringComparison.Ordinal);
                 if ((isAnim && !game.Contains("anim")) || (!isAnim && !game.Contains("app")))
                 {

@@ -85,6 +85,7 @@ dotnet run --project "${FW_ROOT}/csharp/Fw.Verify/Fw.Verify.csproj" -c Release
 mkdir -p "${TEST_ROOT}/${FRAMEWORK_PATH}"
 tar \
   --exclude='.git' \
+  --exclude='.local' \
   --exclude='*/bin' \
   --exclude='*/obj' \
   --exclude='*/.godot' \

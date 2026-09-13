@@ -43,7 +43,7 @@ static class GenerationManifest
             config,
             "system",
             [config.SystemsSchemaPath(root), Path.Combine(root, "fw.toml")],
-            [config.GodotSystemsGdPath(root), config.CoreSystemsCsPath(root)]
+            config.Runtime.SystemOutputs(root, config)
         );
     }
 
@@ -56,6 +56,10 @@ static class GenerationManifest
 
     internal static void StageBridge(GenerationBatch batch, string root, FwConfig config)
     {
+        if (!config.Runtime.GenerateBridge)
+        {
+            throw new InvalidOperationException("GDScript runtime has no bridge generation manifest section");
+        }
         var inputs = SchemaFiles(config.BridgeSchemaDir(root)).Append(Path.Combine(root, "fw.toml"));
         Stage(
             batch,
@@ -63,14 +67,7 @@ static class GenerationManifest
             config,
             "bridge",
             inputs,
-            [
-                Path.Combine(config.GodotGenDir(root), "_bridge.gd"),
-                config.BridgeTypesCsPath(root),
-                config.BridgeCodecCsPath(root),
-                config.BridgeIntentCodecCsPath(root),
-                config.BridgeEventCodecCsPath(root),
-                config.BridgePacketCodecCsPath(root),
-            ]
+            config.Runtime.BridgeOutputs(root, config)
         );
     }
 
@@ -89,7 +86,7 @@ static class GenerationManifest
             config,
             "config",
             ConfigInputHash(root, config),
-            ConfigOutputs(root, config)
+            config.Runtime.ConfigOutputs(root, config)
         );
     }
 
@@ -148,10 +145,12 @@ static class GenerationManifest
 
     public static void Verify(string root, FwConfig config)
     {
+        config.Runtime.ValidateProject(root, config);
         var path = config.GenerationManifestPath(root);
         if (!File.Exists(path))
         {
-            throw new InvalidOperationException($"generated manifest missing: {Relative(root, path)}; run fwgen system, bridge and config");
+            var commands = config.Runtime.GenerateBridge ? "system, bridge, config and sync" : "system, config and sync";
+            throw new InvalidOperationException($"generated manifest missing: {Relative(root, path)}; run fwgen {commands}");
         }
 
         var model = Load(path);
@@ -159,51 +158,44 @@ static class GenerationManifest
         {
             throw new InvalidOperationException($"unsupported generated manifest format: {model.Format}");
         }
+        if (model.Commands == null)
+        {
+            throw new InvalidOperationException("generated manifest has no command map");
+        }
+        if (!config.Runtime.GenerateBridge && model.Commands.ContainsKey("bridge"))
+        {
+            throw new InvalidOperationException("GDScript runtime has an unexpected bridge manifest section; changing runtime does not migrate an existing game");
+        }
         VerifySection(
             root,
             config,
             model,
             "system",
             [config.SystemsSchemaPath(root), Path.Combine(root, "fw.toml")],
-            [config.GodotSystemsGdPath(root), config.CoreSystemsCsPath(root)]
+            config.Runtime.SystemOutputs(root, config)
         );
-        VerifySection(
-            root,
-            config,
-            model,
-            "bridge",
-            SchemaFiles(config.BridgeSchemaDir(root)).Append(Path.Combine(root, "fw.toml")),
-            [
-                Path.Combine(config.GodotGenDir(root), "_bridge.gd"),
-                config.BridgeTypesCsPath(root),
-                config.BridgeCodecCsPath(root),
-                config.BridgeIntentCodecCsPath(root),
-                config.BridgeEventCodecCsPath(root),
-                config.BridgePacketCodecCsPath(root),
-            ]
-        );
+        if (config.Runtime.GenerateBridge)
+        {
+            VerifySection(
+                root,
+                config,
+                model,
+                "bridge",
+                SchemaFiles(config.BridgeSchemaDir(root)).Append(Path.Combine(root, "fw.toml")),
+                config.Runtime.BridgeOutputs(root, config)
+            );
+        }
         VerifySection(
             root,
             config,
             model,
             "config",
             ConfigInputHash(root, config),
-            ConfigOutputs(root, config)
+            config.Runtime.ConfigOutputs(root, config)
         );
         if (config.HasUseSection())
         {
             VerifySection(root, config, model, "sync", KitSync.Inputs(root, config), KitSync.Outputs(root, config));
-        }
-    }
-
-    private static IEnumerable<string> ConfigOutputs(string root, FwConfig config)
-    {
-        yield return config.ConfigGdPath(root);
-        yield return config.ConfigContractCsPath(root);
-        yield return config.ConfigCodecCsPath(root);
-        if (config.HasFweGen())
-        {
-            yield return config.ConfigFwePath(root);
         }
     }
 
@@ -230,7 +222,12 @@ static class GenerationManifest
     {
         var manifestPath = config.GenerationManifestPath(root);
         var model = LoadForUpdate(manifestPath);
+        if (!config.Runtime.GenerateBridge && model.Commands?.ContainsKey("bridge") == true)
+        {
+            throw new InvalidOperationException("GDScript runtime has an unexpected bridge manifest section; changing runtime does not migrate an existing game");
+        }
         model.Format = 1;
+        model.Commands ??= new(StringComparer.Ordinal);
         model.Commands[command] = new GenerationManifestSection
         {
             GeneratorHash = GeneratorHash(root, config),

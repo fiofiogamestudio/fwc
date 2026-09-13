@@ -7,12 +7,18 @@ param(
 
     [string]$GeneratorProject = "",
 
-    [string[]]$GenCommands = @("sync", "system", "bridge", "config", "config_check", "check"),
+    [string[]]$GenCommands,
 
-    [string[]]$ReleaseGenCommands = @("config_pack")
+    [string[]]$ReleaseGenCommands = @("config_pack"),
+
+    [string]$Godot = "",
+
+    [ValidateRange(1, 1800)]
+    [int]$GodotImportTimeoutSeconds = 180
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot 'runtime.ps1')
 
 function Get-FwTomlValue {
     param(
@@ -82,6 +88,12 @@ $Configuration = if ($Release) { "Release" } else { "Debug" }
 
 Push-Location $ResolvedProjectRoot
 try {
+    # Build the development tool separately so its diagnostics cannot corrupt JSON.
+    & dotnet build $ResolvedGeneratorProject --nologo --verbosity quiet
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $Runtime = Get-FwRuntime -ProjectRoot $ResolvedProjectRoot -GeneratorProject $ResolvedGeneratorProject
+    if (-not $PSBoundParameters.ContainsKey('GenCommands')) { $GenCommands = @($Runtime.generationCommands) }
+    if (-not $Runtime.gameUsesCSharp -and -not [string]::IsNullOrWhiteSpace($CSharpProject)) { throw '-CSharpProject is incompatible with the gdscript game runtime.' }
     $GenScript = Join-Path $PSScriptRoot "gen.ps1"
     foreach ($Command in $GenCommands) {
         & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $GenScript $Command `
@@ -103,9 +115,12 @@ try {
         }
     }
 
-    & dotnet build $ResolvedCSharpProject -c $Configuration
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
+    if ($Runtime.gameUsesCSharp) {
+        & dotnet build $ResolvedCSharpProject -c $Configuration
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } else {
+        $Editor = Resolve-FwGodot -GameUsesCSharp $false -Executable $Godot
+        Invoke-FwGodotImport -Executable $Editor.Path -ProjectRoot $ResolvedProjectRoot -TimeoutSeconds $GodotImportTimeoutSeconds
     }
 }
 finally {

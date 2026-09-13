@@ -2,6 +2,10 @@ static class BridgeGen
 {
     public static void Generate(string root, FwConfig config)
     {
+        if (!config.Runtime.GenerateBridge)
+        {
+            throw new InvalidOperationException("fwgen bridge is not supported for [runtime].game=gdscript; GDScript gameplay does not use the C# bridge contract");
+        }
         var gdDir = config.GodotGenDir(root);
         var schema = BridgeSchema.Read(config.BridgeSchemaDir(root));
         var batch = new GenerationBatch(root);

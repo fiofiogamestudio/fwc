@@ -1,6 +1,9 @@
 [project]
 name = "__PROJECT_NAME__"
 
+[runtime]
+game = "csharp"
+
 [schema]
 system = "schema/systems.toml"
 bridge = "schema/bridge"

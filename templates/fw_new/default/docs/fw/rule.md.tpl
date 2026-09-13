@@ -1,16 +1,18 @@
 # Fw Rule
 
 ## 简介
-本文件定义 Godot + C# 游戏工程的长期规则。
+本文件定义 FWC Godot 游戏工程的长期规则，支持 GDScript 或 C# 客户端玩法运行时。
 规则只描述工程边界和编码范式，不描述具体玩法、临时实现或操作步骤。
 
 ## 规则
 
 ### 权威
-- C# core 是玩法权威执行层；权威规则可以来自经过校验的 typed config、数据图和可选沙箱脚本。
-- Godot / GDScript 是表现层。
-- 表现层只能消费 core 的 view、event 和配置。
+- `[runtime].game` 是客户端运行时事实源，只接受 `csharp / gdscript`，未声明时保持既有 C# 行为；语言切换不转换已有玩法。
+- 每个游戏只维护一份玩法权威实现。C# 模式由 C# core 执行规则；GDScript 模式由 GD 玩法 system 或独立规则对象执行规则，UI 均不拥有规则状态。
+- C# 模式的 Godot / GDScript 负责表现，经过 bridge 提交意图；GDScript 模式可在语言内通过 context 数据入口提交意图，无需跨语言 bridge。
+- 表现层只能消费玩法层的 view、event 和配置。
 - 表现层不得保存或推导核心规则真值。
+- 生成器使用 .NET 不代表游戏依赖 .NET。下文 C# Core、Bridge 及依赖 C# Kit 的规则只在对应运行时能力启用时适用。
 
 ### 分层
 - App 只负责全局入口和 mode 切换。
@@ -22,7 +24,7 @@
 - Form / Widget 是 UI 表现对象，负责 UI 结构、局部表现和交互信号。
 
 ### 模块
-- `core` 是所有目标必带的短小基础层，不在 `fw.toml` 中重复声明。
+- `core` 是基础能力，不在 `fw.toml` 中重复声明；C# 目标自动引用 `Fw.Core`，GDScript 客户端不因此引用 C# 程序集。
 - 运行时 Kit 固定为 `app / anim / net / rec / ai / lua`；具体玩法、物品、地图、Boss、法术和游戏 AI 留在宿主。
 - Kit 只能直接依赖 `core`，不得横向依赖其他 Kit；同一 Kit 内的 adapter 子程序集可以依赖本 Kit 主程序集。
 - `tool` 可以依赖 `core` 和任意 Kit；运行时 Kit 不得反向依赖 `tool`。
@@ -31,6 +33,7 @@
 - `ai` 只保存运行时决策、导航、搜索和模型推理；训练、评测和 league 属于 `tool/train`，网络故障模拟属于 `tool/e2e`。
 - `lua` 只表示 MoonSharp 沙箱、query、command 和 ScriptGraph，不得伪装成包含加载、依赖、安全、版本与发布流程的完整 Mod 系统。
 - `[use].game` 与 `[use].host` 是必填项，分别声明目标使用的 Kit；数组只能包含 Kit 短名，重复项、未知项和显式 `core` 必须失败。`app` 只投影给 game，host 选择它必须失败而不是静默忽略。
+- GDScript 首批仅允许 game 选择 `app`、host 为空，不支持 C# host、bridge schema、core system 或 C# 运行时产物；不支持的声明必须在生成前失败。
 - Godot 工程只读取 `scripts/_fw` 投影；`sync` 必须隐藏框架源脚本，避免重复 UID/class，并删除已禁用 Kit 的旧投影。
 
 ### Context
@@ -63,7 +66,7 @@
 - 生成的 GDScript 文件统一放在 `scripts/_gen`。
 - 生成的 C# 文件统一放在 `csharp/_gen`。
 - system/bridge/config schema 必须在写出任何产物前完成目标端能力与生成标识符校验。无法正确生成的声明必须直接失败。
-- Godot 和 C# 共享 `system / context / phase / refs / config / state` 主干。
+- Godot 和 C# 共享 `system / context / phase / refs / config / state` 主干；GDScript 工程的权威阶段也使用 `godot.*` 声明，不复制 C# 注册。
 - 共享的是运行范式，不是所有文件后缀。
 
 ### C# Core
@@ -117,10 +120,10 @@
 - 配置数据事实源是 `data/config/*`。
 - 配置打包产物放在 `pack/config/*`，不作为规则事实源，不手工修改。
 - Godot config 入口由配置 schema 生成。
-- C# typed config、config path 和 config codec 由配置 schema 生成。
+- 启用 C# 运行时的工程另由配置 schema 生成 C# typed config、config path 和 config codec。
 - 玩法参数优先配置化。
 - 生成配置文件不得作为规则事实源。
-- config 的生成合同放在 `csharp/_gen`。
+- config 的 GDScript 合同放在 `scripts/_gen`，C# 合同只在启用时生成到 `csharp/_gen`；两种模式共用 schema 与 pack 格式。
 - config 字段只允许文档声明的标量、`Fixed32` 与同 schema message；未支持的 enum 或标量必须在生成前失败。
 - `Fixed32` 是可选的空 marker，表示 signed Q24.8；不得给 marker 添加字段或改变 256 scale。
 - config pack 必须包含 magic、版本、schema hash、payload length 和 payload checksum，并使用原子替换写入。
@@ -213,13 +216,13 @@
 - 名字应短而明确，避免无意义缩写和冗余后缀。
 
 ### 工具链
-- 根 `global.json` 是 .NET SDK 与 `Godot.NET.Sdk` 版本事实源。
-- 根 `Directory.Build.props` 是宿主与 DS 的 `TargetFramework` 事实源；Godot 可能在游戏 `.csproj` 中显式写回同一值，两处必须一致。
+- 根 `global.json` 是开发工具 .NET SDK 的版本事实源；C# 客户端还在其中固定 `Godot.NET.Sdk`，GDScript 客户端不使用该 SDK 加载游戏。
+- 根 `Directory.Build.props` 是开发期 .NET 项目及启用的 C# 宿主/DS 的 `TargetFramework` 事实源；C# 模式中 Godot 可能在游戏 `.csproj` 显式写回同一值，两处必须一致。
 - `fw/Directory.Build.props` 是框架程序集的 `TargetFramework` 事实源，`fw/csharp/Directory.Build.props` 只能导入它，避免不同目录下的 Kit 漂移。
 - 框架以 Godot 支持的运行时版本为 target baseline；命令行工具可通过 `RollForward` 使用已安装的更高兼容运行时，不能反向抬高游戏程序集 target。
-- 游戏 `.csproj` 可省略 `Godot.NET.Sdk` 版本或显式写出版本；显式版本必须与 `global.json` 一致。
-- `project.godot [dotnet].project/assembly_name` 必须等于 `fw.toml [project].name`。
-- 本地和 CI 必须执行相同的 generator test、模板生成、Release/Debug 构建和 Godot headless 测试。
+- C# 模式的游戏 `.csproj` 可省略 `Godot.NET.Sdk` 版本或显式写出版本；显式版本必须与 `global.json` 一致。
+- C# 模式的 `project.godot [dotnet].project/assembly_name` 必须等于 `fw.toml [project].name`；GDScript 模式不得声明 Godot `[dotnet]` 段或 C# 功能标记。
+- 本地和 CI 应按启用的运行时执行 generator test、模板生成、构建和 Godot headless 测试；C# 路线执行 Release/Debug 程序集构建，GDScript 路线执行标准 Godot 检查与目标平台导出验收。
 
 ### 版本
 - 框架公共合同包括 Godot 基类与 service、Kit 公共 API、`fw.toml`、生成命令、schema 子集和生成类型；改名、删除或改变既有语义都属于破坏性变更。

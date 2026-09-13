@@ -150,6 +150,8 @@ static class FwCheck
 
         public void Run()
         {
+            try { _config.Runtime.ValidateProject(_root, _config); }
+            catch (InvalidOperationException ex) { Error(ex.Message); }
             CheckFwToml();
             CheckProjectGodot();
             CheckToolchain();
@@ -200,7 +202,8 @@ static class FwCheck
                 string systems = _config.SystemsSchemaPath(_root);
                 if (File.Exists(systems))
                 {
-                    SystemSchemaParser.Parse(_root, systems);
+                    var schema = SystemSchemaParser.Parse(_root, systems, _config.Runtime);
+                    _config.Runtime.ValidateSystems(schema);
                 }
             }
             catch (Exception ex)
@@ -208,7 +211,7 @@ static class FwCheck
                 Error($"invalid system schema: {ex.Message}");
             }
 
-            CheckBridgeSchema(_config.BridgeSchemaDir(_root));
+            if (_config.Runtime.GenerateBridge) CheckBridgeSchema(_config.BridgeSchemaDir(_root));
             CheckProtoSchema(_config.ConfigSchemaDir(_root), "config");
         }
 
@@ -250,15 +253,15 @@ static class FwCheck
 
             RequireConfigValue("project", "name");
             RequireConfigValue("schema", "system");
-            RequireConfigValue("schema", "bridge");
+            if (_config.Runtime.GenerateBridge) RequireConfigValue("schema", "bridge");
             RequireConfigValue("schema", "config");
             RequireConfigValue("gen", "gdscript");
-            RequireConfigValue("gen", "csharp");
+            if (_config.Runtime.GenerateCSharp) RequireConfigValue("gen", "csharp");
             RequireConfigValue("data", "config");
             RequireConfigValue("pack", "config");
             RequireConfigValue("script", "gdscript");
-            RequireConfigValue("script", "csharp");
-            RequireConfigValue("dotnet", "game");
+            if (_config.Runtime.GenerateCSharp) RequireConfigValue("script", "csharp");
+            if (_config.Runtime.GameUsesCSharp) RequireConfigValue("dotnet", "game");
             RequireConfigValue("dotnet", "fwgen");
             RequireConfigValues("use", "game");
             RequireConfigValues("use", "host");
@@ -282,6 +285,12 @@ static class FwCheck
             }
 
             string text = File.ReadAllText(path, Encoding.UTF8);
+            if (!_config.Runtime.GameUsesCSharp)
+            {
+                if (System.Text.RegularExpressions.Regex.IsMatch(text, "(?m)^\\s*\\[dotnet\\]\\s*$"))
+                    Error("GDScript project.godot must not contain a [dotnet] section");
+                return;
+            }
             var match = System.Text.RegularExpressions.Regex.Match(
                 text,
                 "(?m)^\\s*project/assembly_name\\s*=\\s*\"([^\"]+)\"\\s*$"
@@ -308,7 +317,7 @@ static class FwCheck
             string generatorProject = _config.GeneratorProjectPath(_root);
             RequireFile(globalPath, "global.json");
             RequireFile(propsPath, "Directory.Build.props");
-            RequireFile(gameProject, "[dotnet].game");
+            if (_config.Runtime.GameUsesCSharp) RequireFile(gameProject, "[dotnet].game");
             RequireFile(generatorProject, "[dotnet].fwgen");
             if (_config.HasHostProject())
             {
@@ -336,9 +345,11 @@ static class FwCheck
                     }
                     bool hasGodot = !string.IsNullOrWhiteSpace(godotSdk);
                     pinnedGodotSdk = godotSdk ?? "";
-                    if (!hasSdk || !hasGodot)
+                    if (!hasSdk || (_config.Runtime.GameUsesCSharp && !hasGodot))
                     {
-                        Error("global.json must pin sdk.version and msbuild-sdks/Godot.NET.Sdk");
+                        Error(_config.Runtime.GameUsesCSharp
+                            ? "global.json must pin sdk.version and msbuild-sdks/Godot.NET.Sdk"
+                            : "global.json must pin sdk.version for the generation tool");
                     }
                 }
                 catch (Exception ex) when (ex is JsonException or IOException)
@@ -365,7 +376,7 @@ static class FwCheck
                 }
             }
 
-            if (File.Exists(gameProject))
+            if (_config.Runtime.GameUsesCSharp && File.Exists(gameProject))
             {
                 string project = File.ReadAllText(gameProject, Encoding.UTF8);
                 if (!HasProjectImport(gameProject, _config.GameKitPropsPath(_root)))
@@ -451,7 +462,7 @@ static class FwCheck
         private void CheckRequiredLayout()
         {
             RequireFile(_config.SystemsSchemaPath(_root), "[schema].system");
-            RequireDir(_config.BridgeSchemaDir(_root), "[schema].bridge");
+            if (_config.Runtime.GenerateBridge) RequireDir(_config.BridgeSchemaDir(_root), "[schema].bridge");
             RequireDir(_config.ConfigSchemaDir(_root), "[schema].config");
             RequireDir(_config.ConfigDataDir(_root), "[data].config");
 
@@ -461,17 +472,23 @@ static class FwCheck
             string csharpGen = Path.GetDirectoryName(_config.CoreSystemsCsPath(_root)) ?? Path.Combine(_root, "csharp", "_gen");
 
             RequireDir(gdRoot, "[script].gdscript");
-            RequireDir(csharpRoot, "[script].csharp");
             RequireDir(gdGen, "[gen].gdscript");
-            RequireDir(csharpGen, "[gen].csharp");
+            if (_config.Runtime.GenerateCSharp)
+            {
+                RequireDir(csharpRoot, "[script].csharp");
+                RequireDir(csharpGen, "[gen].csharp");
+            }
             if (_config.HasFweGen())
             {
                 RequireDir(_config.FweGenDir(_root), "[gen].fwe");
             }
 
-            RequireDir(Path.Combine(csharpRoot, "bridge"), "csharp/bridge");
-            RequireDir(Path.Combine(csharpRoot, "core"), "csharp/core");
-            RequireDir(Path.Combine(csharpRoot, "core", "system"), "csharp/core/system");
+            if (_config.Runtime.GameUsesCSharp)
+            {
+                RequireDir(Path.Combine(csharpRoot, "bridge"), "csharp/bridge");
+                RequireDir(Path.Combine(csharpRoot, "core"), "csharp/core");
+                RequireDir(Path.Combine(csharpRoot, "core", "system"), "csharp/core/system");
+            }
         }
 
         private void CheckForbiddenDirs()
@@ -664,7 +681,9 @@ static class FwCheck
                     {
                         continue;
                     }
-                    CheckSuffix(file, GdSuffixes);
+                    CheckSuffix(file, _config.Runtime.GameUsesCSharp
+                        ? GdSuffixes
+                        : [.. GdSuffixes, "_rules", "_state", "_config", "_intent", "_event"]);
                 }
             }
 

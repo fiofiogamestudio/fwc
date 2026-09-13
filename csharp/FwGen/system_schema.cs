@@ -11,6 +11,7 @@ sealed class RuntimeSystemSchema
     }
 
     public string Runtime { get; }
+    public bool HasDeclarations { get; set; }
     public List<string> PhaseOrder { get; set; } = [];
     public List<SystemNode> Systems { get; } = [];
 }
@@ -54,7 +55,7 @@ static class SystemSchemaParser
         RegexOptions.CultureInvariant
     );
 
-    public static SystemSchema Parse(string root, string path)
+    public static SystemSchema Parse(string root, string path, RuntimePlan? runtime = null)
     {
         if (!File.Exists(path))
         {
@@ -89,6 +90,7 @@ static class SystemSchemaParser
                 }
 
                 currentRuntime = match.Groups[1].Value == "godot" ? godot : core;
+                currentRuntime.HasDeclarations = true;
                 inPhases = match.Groups[2].Value == "phases";
                 currentSystem = null;
                 phaseOrderSeen = false;
@@ -163,9 +165,14 @@ static class SystemSchemaParser
             }
         }
 
+        var schema = new SystemSchema(godot, core);
+        runtime?.ValidateSystems(schema);
         ValidateRuntime(root, path, godot);
-        ValidateRuntime(root, path, core);
-        return new SystemSchema(godot, core);
+        if (runtime?.GenerateCSharp != false)
+        {
+            ValidateRuntime(root, path, core);
+        }
+        return schema;
     }
 
     private static void ParseGodotField(string path, int lineNo, SystemNode system, string field, string value)

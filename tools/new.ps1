@@ -7,6 +7,9 @@ param(
 
     [string]$FrameworkPath = "fwc",
 
+    [ValidateSet("csharp", "gdscript")]
+    [string]$Runtime,
+
     [switch]$Force
 )
 
@@ -43,6 +46,9 @@ try {
     )
     if (-not [string]::IsNullOrWhiteSpace($Name)) {
         $DotnetArgs += @("--name", $Name)
+    }
+    if ($PSBoundParameters.ContainsKey('Runtime')) {
+        $DotnetArgs += @("--runtime", $Runtime)
     }
     if ($Force) {
         $DotnetArgs += "--force"

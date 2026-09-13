@@ -44,6 +44,7 @@ static class ModuleTests
     {
         var root = FrameworkRoot();
         var packages = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
+            .Where(project => !FwCheck.IsUnderPath(project, Path.Combine(root, ".local")))
             .SelectMany(project => XDocument.Load(project)
                 .Descendants("PackageReference")
                 .Select(node => new
@@ -75,6 +76,7 @@ static class ModuleTests
             "legacy aggregate project removed"
         );
         var references = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
+            .Where(project => !FwCheck.IsUnderPath(project, Path.Combine(root, ".local")))
             .SelectMany(project => XDocument.Load(project).Descendants("ProjectReference"))
             .Select(node => node.Attribute("Include")?.Value ?? "")
             .Where(value => value.Length > 0)

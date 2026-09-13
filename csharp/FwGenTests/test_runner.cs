@@ -10,6 +10,7 @@ static class TestRunner
             .. SystemTests.Cases,
             .. ModuleTests.Cases,
             .. FrameworkPathTests.Cases,
+            .. GdscriptTests.Cases,
             .. BridgeTests.Cases,
             .. ConfigTests.Cases,
             .. RuntimeTests.Cases,

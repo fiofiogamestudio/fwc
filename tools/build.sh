@@ -7,7 +7,9 @@ CSHARP_PROJECT=""
 GENERATOR_PROJECT=""
 CONFIGURATION="Debug"
 RELEASE="false"
-GEN_COMMANDS=(${FW_GEN_COMMANDS:-sync system bridge config config_check check})
+GODOT_EXECUTABLE=""
+GODOT_IMPORT_TIMEOUT_SECONDS=180
+GEN_COMMANDS=()
 RELEASE_GEN_COMMANDS=(${FW_RELEASE_GEN_COMMANDS:-config_pack})
 
 get_fw_toml_value() {
@@ -69,6 +71,14 @@ while [[ $# -gt 0 ]]; do
       GENERATOR_PROJECT="$2"
       shift 2
       ;;
+    --godot)
+      GODOT_EXECUTABLE="${2:?--godot requires an executable}"
+      shift 2
+      ;;
+    --godot-import-timeout-seconds)
+      GODOT_IMPORT_TIMEOUT_SECONDS="${2:?missing import timeout}"
+      shift 2
+      ;;
     --manifest-path|--generator-manifest|--generator-package|--package|--lib-name|--bin-dir)
       shift 2
       ;;
@@ -78,7 +88,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ ! "$GODOT_IMPORT_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]] || (( GODOT_IMPORT_TIMEOUT_SECONDS > 1800 )); then
+  echo "Godot import timeout must be an integer from 1 to 1800 seconds" >&2
+  exit 1
+fi
+
 PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd)"
+EXPLICIT_CSHARP_PROJECT="$CSHARP_PROJECT"
 if [[ -z "${CSHARP_PROJECT}" ]]; then
   CONFIGURED_CSHARP_PROJECT="$(get_fw_toml_value "${PROJECT_ROOT}" "dotnet" "game" || true)"
   if [[ -n "${CONFIGURED_CSHARP_PROJECT}" ]]; then
@@ -98,6 +114,22 @@ if [[ -z "${GENERATOR_PROJECT}" ]]; then
 fi
 
 pushd "${PROJECT_ROOT}" >/dev/null
+dotnet build "${GENERATOR_PROJECT}" --nologo --verbosity quiet
+GAME_RUNTIME="$(dotnet run --no-build --project "${GENERATOR_PROJECT}" -- --root "${PROJECT_ROOT}" runtime --field game)"
+if [[ "$GAME_RUNTIME" != csharp && "$GAME_RUNTIME" != gdscript ]]; then
+  echo "FWC returned an invalid game runtime: $GAME_RUNTIME" >&2
+  exit 1
+fi
+if [[ "$GAME_RUNTIME" == gdscript && -n "$EXPLICIT_CSHARP_PROJECT" ]]; then
+  echo "--csharp-project is incompatible with the gdscript game runtime" >&2
+  exit 1
+fi
+if [[ -v FW_GEN_COMMANDS ]]; then
+  read -r -a GEN_COMMANDS <<<"$FW_GEN_COMMANDS"
+else
+  GENERATION_COMMANDS="$(dotnet run --no-build --project "${GENERATOR_PROJECT}" -- --root "${PROJECT_ROOT}" runtime --field generationCommands)"
+  read -r -a GEN_COMMANDS <<<"${GENERATION_COMMANDS//$'\n'/ }"
+fi
 for command in "${GEN_COMMANDS[@]}"; do
   bash "${SCRIPT_DIR}/gen.sh" "${command}" \
     --project-root "${PROJECT_ROOT}" \
@@ -110,5 +142,43 @@ if [[ "${RELEASE}" == "true" ]]; then
       --generator-project "${GENERATOR_PROJECT}"
   done
 fi
-dotnet build "${CSHARP_PROJECT}" -c "${CONFIGURATION}"
+if [[ "$GAME_RUNTIME" == csharp ]]; then
+  dotnet build "${CSHARP_PROJECT}" -c "${CONFIGURATION}"
+else
+  godot_candidates=()
+  if [[ -n "$GODOT_EXECUTABLE" ]]; then
+    godot_candidates+=("$GODOT_EXECUTABLE")
+  else
+    for variable in GODOT_BIN GODOT GODOT4; do
+      if [[ -n "${!variable:-}" ]]; then godot_candidates+=("${!variable}"); fi
+    done
+    for candidate in godot godot4 godot_console godot_mono godot4_mono; do
+      if command -v "$candidate" >/dev/null 2>&1; then godot_candidates+=("$(command -v "$candidate")"); fi
+    done
+  fi
+  selected_godot=""
+  for candidate in "${godot_candidates[@]}"; do
+    if [[ -x "$candidate" ]] && "$candidate" --version; then selected_godot="$candidate"; break; fi
+  done
+  if [[ -z "$selected_godot" ]]; then echo "Godot was not found. Set GODOT_BIN or pass --godot." >&2; exit 1; fi
+  if ! command -v timeout >/dev/null 2>&1; then echo "Godot import requires the timeout utility." >&2; exit 1; fi
+  mkdir -p "$PROJECT_ROOT/.local/reports"
+  import_log="$(mktemp "$PROJECT_ROOT/.local/reports/godot_import_XXXXXX.log")"
+  if timeout "${GODOT_IMPORT_TIMEOUT_SECONDS}s" "$selected_godot" --headless --path "$PROJECT_ROOT" --log-file "$import_log" --import; then
+    :
+  else
+    import_exit=$?
+    echo "Godot import failed or timed out (exit $import_exit). Log: $import_log" >&2
+    exit "$import_exit"
+  fi
+  if [[ ! -s "$import_log" ]] || grep -Eiq 'SCRIPT ERROR|Parse Error|Compile Error|Can.t run project|^ERROR:' "$import_log"; then
+    echo "Godot import produced no log or reported errors. Log: $import_log" >&2
+    exit 1
+  fi
+  if [[ ! -f "$PROJECT_ROOT/.godot/global_script_class_cache.cfg" ]]; then
+    echo "Godot import produced no script class cache. Log: $import_log" >&2
+    exit 1
+  fi
+  echo "FW_GDSCRIPT_BUILD_OK: imported project; log: $import_log"
+fi
 popd >/dev/null

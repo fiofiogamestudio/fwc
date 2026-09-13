@@ -3,6 +3,7 @@ sealed class CliOptions
     public string Root { get; private set; } = Directory.GetCurrentDirectory();
     public string Name { get; private set; } = "";
     public string FrameworkPath { get; private set; } = FrameworkPaths.Default;
+    public string GameRuntime { get; private set; } = "";
     public bool Force { get; private set; }
     public List<string> Command { get; } = [];
 
@@ -22,6 +23,13 @@ sealed class CliOptions
                     break;
                 case "--framework-path":
                     options.FrameworkPath = FrameworkPaths.ValidateRelative(RequireValue(args, ref i));
+                    break;
+                case "--runtime":
+                    options.GameRuntime = RequireValue(args, ref i);
+                    if (options.GameRuntime is not ("csharp" or "gdscript"))
+                    {
+                        throw new InvalidOperationException("--runtime must be csharp or gdscript");
+                    }
                     break;
                 case "--force":
                     options.Force = true;

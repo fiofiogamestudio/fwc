@@ -1,6 +1,6 @@
 # FWC
 
-FWC 是 Godot + C# 的代码框架，仓库为 `fiofiogamestudio/fwc`。新工程默认安装在 `fwc/`，可由顶层 FW 统一初始化，也可独立安装。
+FWC 是 Godot 代码框架，客户端玩法可选择 GDScript 或 C#，仓库为 `fiofiogamestudio/fwc`。新工程默认安装在 `fwc/`，可由顶层 FW 统一初始化，也可独立安装。
 
 安装位置与代码合同分开：`fw.toml`、`Fw.*` 命名空间、生成协议和 `scripts/_fw/fw` 投影不因组件目录改变。FWC 不依赖 FW、FWE、FWA 或 FWS 才能生成和运行游戏。
 
@@ -16,11 +16,11 @@ FWC 是 Godot + C# 的代码框架，仓库为 `fiofiogamestudio/fwc`。新工�
 - `fwc/docs/use.md`
 
 ## 接入前提
-- Godot 4.6.2 .NET
+- Godot 4.6.2：C# 客户端使用 .NET 版，GDScript 客户端可使用标准版
 - .NET SDK 10.0.201（由 `global.json` 固定）
 - 已有 Godot 工程，或允许模板创建最小 `project.godot`
 - 框架位于工程内；默认 `fwc/`，显式路径也支持嵌套目录和空格
-- 游戏核心逻辑使用 Godot C# 项目承载
+- `fw.toml [runtime].game` 选择 `csharp / gdscript`，缺省保持 C#；.NET SDK 仍用于开发期生成器
 
 目录形态：
 
@@ -28,10 +28,23 @@ FWC 是 Godot + C# 的代码框架，仓库为 `fiofiogamestudio/fwc`。新工�
 <game_root>/
   fwc/
   project.godot
-  <game>.csproj
+  <game>.csproj  # 仅 C# 客户端
 ```
 
 ## 快速开始
+
+Windows 双击根目录的 [start.bat](start.bat) 会打开 FWC 源码目录，控制台显示使用说明。FWC 是代码库，入口不会创建游戏，也不会把组件父目录自动当成游戏工程。
+
+要打开已有游戏，可把其 `project.godot` 拖到 `start.bat` 上，或传入工程目录：
+
+```powershell
+.\fwc\start.bat "D:\Games\My Game\project.godot"
+.\fwc\start.bat "D:\Games\My Game" --godot "D:\Godot\Godot_mono.exe"
+.\fwc\start.bat --check
+```
+
+已有游戏通过 Godot `--editor` 打开；Godot 从 `--godot`、`GODOT_BIN` / `GODOT` / `GODOT4` 或 PATH 查找，C# 游戏请使用 Godot .NET。相对路径基于调用命令时所在目录。`--check` 仅检查源码路径；加上工程参数时还检查 `project.godot` 和 Godot 可执行文件路径，不启动编辑器、不导入资源。`--help` 显示参数；正常双击及启动失败会保留控制台，`--check` 不暂停。
+
 在已有 Git 游戏工程中添加框架：
 
 ```powershell
@@ -50,6 +63,10 @@ powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\fwc\tools\new.ps1 
 bash ./fwc/tools/new.sh --project-root . --name MyGame
 ```
 
+纯 GDScript 客户端使用 `new.ps1 -ProjectRoot . -Name MyGame -Runtime gdscript`，Unix 使用 `new.sh --project-root . --name MyGame --runtime gdscript`。它复用 app/system/UI 与配置生成，只启用 `app`、不使用 C# host 或 bridge，提供配置驱动计数和本地存档样例。已有工程的运行时不能通过 `new --force` 切换。
+
+纯 GD 模板包含单线程 Web 导出预设；先运行 Release 构建生成配置包，再用标准 Godot 与相同版本导出模板导出 `Web`。发布前验证实际浏览器交互和存档恢复。详细命令、资源过滤与已支持能力见 [GDScript 与 Web](docs/use.md#gdscript-与-web)。
+
 生成和构建：
 
 ```powershell
@@ -58,6 +75,8 @@ bash ./fwc/tools/new.sh --project-root . --name MyGame
 .\fwc\tools\gen.ps1 config
 .\fwc\tools\build.ps1
 ```
+
+GDScript 工程跳过 `bridge` 命令；两种运行时都可以直接执行 `build.ps1` 完成各自的生成和检查。
 
 如果使用 `just`：
 

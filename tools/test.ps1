@@ -220,7 +220,7 @@ try {
     New-Item -ItemType Directory -Path $TestRoot -Force | Out-Null
     New-Item -ItemType Directory -Path $FwLink -Force | Out-Null
     foreach ($Item in Get-ChildItem -LiteralPath $FwRoot -Force) {
-        if ($Item.Name -eq ".git") {
+        if ($Item.Name -in @(".git", ".local")) {
             continue
         }
         Copy-Item -LiteralPath $Item.FullName -Destination $FwLink -Recurse -Force

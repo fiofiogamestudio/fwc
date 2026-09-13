@@ -9,6 +9,7 @@ sealed class FwConfig
         new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
         {
             ["project"] = new(StringComparer.Ordinal) { "name" },
+            ["runtime"] = new(StringComparer.Ordinal) { "game" },
             ["schema"] = new(StringComparer.Ordinal) { "system", "bridge", "config" },
             ["gen"] = new(StringComparer.Ordinal) { "gdscript", "csharp", "fwe" },
             ["data"] = new(StringComparer.Ordinal) { "config" },
@@ -20,6 +21,9 @@ sealed class FwConfig
 
     private readonly Dictionary<string, Dictionary<string, string>> _sections;
     private readonly Dictionary<string, Dictionary<string, IReadOnlyList<string>>> _lists;
+    private RuntimePlan? _runtime;
+
+    public RuntimePlan Runtime => _runtime ??= RuntimePlan.From(this);
 
     private FwConfig(
         Dictionary<string, Dictionary<string, string>> sections,
@@ -222,7 +226,8 @@ sealed class FwConfig
 
     public string GenerationManifestPath(string root)
     {
-        return Path.GetFullPath(Path.Combine(CSharpGenRoot(root), "_fwgen_manifest.json"));
+        var directory = Runtime.GenerateCSharp ? CSharpGenRoot(root) : GodotGenDir(root);
+        return Path.GetFullPath(Path.Combine(directory, "_fwgen_manifest.json"));
     }
 
     public string GameKitPropsPath(string root)
@@ -322,6 +327,7 @@ sealed class FwConfig
         config.ValidateKitList(path, "host");
         config.ValidateNetAdapter(path, "game");
         config.ValidateNetAdapter(path, "host");
+        _ = config.Runtime;
         return config;
     }
 

@@ -4,13 +4,21 @@ static class SystemGen
 {
     public static void Generate(string root, FwConfig config, SystemSchema schema)
     {
+        config.Runtime.ValidateProject(root, config);
+        config.Runtime.ValidateSystems(schema);
         var batch = new GenerationBatch(root);
         Stage(batch, root, config, schema.Godot);
-        CoreSystemGen.Stage(batch, root, config, schema.Core);
+        if (config.Runtime.GenerateCSharp)
+        {
+            CoreSystemGen.Stage(batch, root, config, schema.Core);
+        }
         GenerationManifest.StageSystem(batch, root, config);
         batch.Commit();
         Console.WriteLine($"generated godot systems: {config.GodotSystemsGdPath(root)}");
-        Console.WriteLine($"generated core systems: {config.CoreSystemsCsPath(root)}");
+        if (config.Runtime.GenerateCSharp)
+        {
+            Console.WriteLine($"generated core systems: {config.CoreSystemsCsPath(root)}");
+        }
     }
 
     internal static void Stage(GenerationBatch batch, string root, FwConfig config, RuntimeSystemSchema schema)

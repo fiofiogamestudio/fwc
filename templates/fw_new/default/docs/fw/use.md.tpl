@@ -7,13 +7,36 @@
 - 空目录也可由默认模板创建最小 `project.godot`；已有文件默认不会覆盖。
 - 初始化：`powershell -ExecutionPolicy Bypass -File fwc/tools/new.ps1 -ProjectRoot . -Name MyGame`。
 - Linux/macOS：`bash fwc/tools/new.sh --project-root . --name MyGame`。
+- 默认创建 C# 客户端；纯 GDScript 使用 `new.ps1 -ProjectRoot . -Name MyGame -Runtime gdscript`，Unix 使用 `new.sh --project-root . --name MyGame --runtime gdscript`。需要标准 Godot 和开发机 .NET SDK，游戏运行不需要 .NET。
+- 新模板写入 `fw.toml [runtime].game = "csharp" / "gdscript"`；老工程未声明时保持 C#。再次 `new` 未传运行时会沿用已有配置，显式冲突会在写文件前拒绝，`--force` 也不执行语言迁移。
 - 非默认安装：`new.ps1 -ProjectRoot . -FrameworkPath "modules/code kit" -Name MyGame`；Unix 对应 `--framework-path "modules/code kit"`。先把 FWC 安装到该路径，脚本不会重复拉取框架。
 - 路径只接受字母、数字、空格、`_`、`-`、`.` 和目录分隔符；拒绝 `..`、绝对路径、尾空格/点和 shell 元字符。模板及 `justfile` 自动写入实际路径；后续生成从 `[dotnet].fwgen` 定位，不猜测同名目录。
 - 项目名必须以字母开头，只使用字母、数字和下划线；C# namespace 会自动转换成 PascalCase。
 - `fw.toml` 只写模板列出的 section/key，路径使用工程根目录内的相对路径；未知字段、重复字段、空值或 `../` 越界路径会直接失败。
-- `new` 会生成 system/bridge/config，随后运行配置检查和整体检查；失败不会报告创建成功。
+- `new` 按运行时生成 system/config，C# 模式另生成 bridge，随后运行配置检查和整体检查；失败不会报告创建成功。
 - `fw.toml [use]` 分别配置 `game` 与 `host`。game 可选 `app / anim / net / rec / ai / lua`，host 可选 `anim / net / rec / ai / lua`；不要写 `core`，它始终自动加入。
-- `project.godot` 必须包含 `[dotnet] project/assembly_name="<project name>"`；`fw check` 会在运行前发现不一致。
+- C# 模式的 `project.godot` 必须包含 `[dotnet] project/assembly_name="<project name>"`；GDScript 模式不得保留 C# 项目标记、程序集、bridge schema 或 core system。`fw check` 会在运行前发现不一致。
+
+## GDScript 与 Web
+- 首批 GD 客户端只启用 `[use].game = ["app"]`，`host = []`。其他 Kit 与 C# host 暂不支持；不要删除检查或把 C# 代码复制进纯 GD 模板绕过限制。
+- 玩法在 GD system/规则对象中维护状态；UI 调用 context 意图入口。当前示例按钮的增量来自 `data/config/game.csv.txt` 的 `increment_amount`（`1..1000`），标题也由该配置读取。
+- 示例存档位于 `user://counter.cfg`，保存版本与计数；非法存档会报告错误并停止初始化。需要重置时删除本示例的该文件；浏览器可清除此站点的本地存储。存档是本设备数据，不承诺跨设备同步。
+- `build.ps1 -Release`（Unix `build.sh --release`）完成当前模式的生成、配置检查、打包及工程检查；纯 GD 不编译游戏 C#。它不自动执行浏览器验收。
+- 安装与标准 Godot 版本匹配的导出模板，先运行 Release 构建，再创建 `dist/web` 输出目录，然后执行 `godot --headless --path . --export-release Web dist/web/index.html`。若 PATH 的 `godot` 指向 .NET 版本，显式使用标准版可执行文件。
+- 通过本地 HTTP 服务打开导出 HTML；检查配置标题和增量、按钮后计数、刷新恢复，并查看控制台错误。配置读取在编辑器使用源数据、导出后使用 `.bin`，必须验证真实导出包。
+- Web preset 使用 Compatibility、单线程且包含 `pack/config/*.bin`，排除 FWC 安装路径、其他组件源代码、工具和源配置。自定义 pack 路径或新增可动态加载的资源时，更新 `export_presets.cfg` 的过滤并检查实际包内容。
+- 浏览器持久化依赖站点存储权限与异步落盘；隐私模式或清理站点数据会影响恢复。微信、抖音小游戏平台需单独验证适配，这个 preset 只描述 Godot 浏览器 Web 导出。
+
+可重复的纯 GD 集成验收使用以下命令；路径替换为本机标准版 Godot 4.6.2 与对应的官方单线程 Web 模板：
+
+```powershell
+dotnet build ./fwc/csharp/FwGen/FwGen.csproj -c Release
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fwc/tools/test-gdscript.ps1 -GodotBin "D:/Godot/Godot_v4.6.2-stable_win64_console.exe" -WebTemplate "D:/Godot/templates/web_nothreads_release.zip" -KeepFixture
+```
+
+`-GodotBin` 必须使用标准版 4.6.2，也可通过 `GODOT_GDSCRIPT_BIN` 环境变量设置。`-WebTemplate` 可省略以跳过 Web 导出；提供时必须是同版本的 `web_nothreads_release.zip`，不能使用会覆盖单线程 preset 的 `web_release.zip`。脚本复用最近构建的 Debug/Release 生成器，在临时工程验证生成幂等、编辑器导入、配置驱动玩法、真实 UI 点击与存档恢复，并输出 JSON 报告。`-KeepFixture` 保留工程、日志与导出包；未指定时成功后清理临时工程，失败时保留证据。
+
+探针明确区分编辑器源配置和二进制读取：源数据设为 7，配置包保留 3。编辑器二进制的 `OS.has_feature("editor")` 仍为 `true`，直接调用生成的二进制读取器验证得到 3 不等于验证了导出分支。该脚本不代替浏览器验收；仍须打开实际 Web 包，确认点击增加 3、刷新后恢复，以及页面没有运行错误。
 
 ## 可选 Agent 技能
 - 通用 `fw-code` 技能从独立 FWS 的 `skills/fw-code/` 安装；FWC 和默认游戏模板不维护技能副本。
@@ -24,14 +47,14 @@
 - `app` 是 Godot 应用壳与通用服务，`anim` 是动作/Rig，`net` 是联机，`rec` 是帧归档，`ai` 是运行时决策，`lua` 是可选脚本沙箱。
 - 修改 `[use]` 或更新 fw commit 后先运行 `fwc/tools/sync.ps1`；Unix 使用 `bash fwc/tools/sync.sh`。
 - game C# 工程导入 `csharp/_gen/_fw_game.props`；声明 `[dotnet].host` 的纯 C# 工程导入 `_fw_host.props`。
-- `scripts/_fw`、两个 `_fw_*.props` 和框架脚本根的 `.gdignore` 都由 `sync` 管理，不手改。禁用 Kit 后再次同步会清理旧投影和引用。
+- `scripts/_fw`、C# 模式的两个 `_fw_*.props` 和框架脚本根的 `.gdignore` 都由 `sync` 管理，不手改。禁用 Kit 后再次同步会清理旧投影和引用。
 - `[use].game` 与 `[use].host` 均为必填；C# 必须导入对应 props，Godot 只使用 `res://scripts/_fw/fw`，框架不提供旧程序集或旧路径回退。
 - 自己实现 `INetTransport` 时，在 `[use]` 为选中 `net` 的目标增加 `game_net_adapter = "none"` 或 `host_net_adapter = "none"`，再运行 `sync`。默认值 `"lite"` 保留已有项目行为；`"none"` 只删除默认 adapter 的引用，不自动创建替代 transport，也不影响另一个目标。
 
 ## 日常命令
 - 同步 Kit：`fwc/tools/sync.ps1`。
 - 生成 system：`fwc/tools/gen.ps1 system`。
-- 生成 bridge：`fwc/tools/gen.ps1 bridge`。
+- 生成 bridge（仅 C# 模式）：`fwc/tools/gen.ps1 bridge`。
 - 生成 config：`fwc/tools/gen.ps1 config`。
 - 检查配置：`fwc/tools/gen.ps1 config_check`。
 - 打包配置：`fwc/tools/gen.ps1 config_pack`。
@@ -51,6 +74,8 @@
 6. lifecycle 串行调用，不递归 Tick。Tick 内关闭后本帧不再推进剩余 system；Init 内关闭表示取消初始化，检查返回值/异常与 stopped 状态。不要在已经关闭的 runtime 上继续运行。
 
 ## 修改 Bridge
+本节仅适用于 C# 模式；纯 GD 模式不调用 bridge 生成器。
+
 1. 按语义修改 `schema/bridge/value.proto`、`intent.proto`、`view.proto`、`event.proto` 或 `packet.proto`。
 2. 只使用 `fwc/docs/spec.md` 声明的 proto3 子集。
 3. 运行 `fwc/tools/gen.ps1 bridge`。

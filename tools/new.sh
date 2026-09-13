@@ -5,6 +5,7 @@ NAME=""
 PROJECT_ROOT=""
 GENERATOR_PROJECT=""
 FRAMEWORK_PATH="fwc"
+RUNTIME=""
 FORCE=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,6 +26,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --framework-path)
       FRAMEWORK_PATH="$2"
+      shift 2
+      ;;
+    --runtime)
+      RUNTIME="${2:?--runtime requires csharp or gdscript}"
+      if [[ "$RUNTIME" != csharp && "$RUNTIME" != gdscript ]]; then
+        echo "--runtime must be csharp or gdscript" >&2
+        exit 1
+      fi
       shift 2
       ;;
     --force)
@@ -72,6 +81,9 @@ ARGS=(
 )
 if [[ -n "$NAME" ]]; then
   ARGS+=(--name "$NAME")
+fi
+if [[ -n "$RUNTIME" ]]; then
+  ARGS+=(--runtime "$RUNTIME")
 fi
 if [[ "$FORCE" -eq 1 ]]; then
   ARGS+=(--force)
