@@ -213,6 +213,80 @@ Lua 只在玩法确实需要文本脚本时启用，不是可视 AI 图的组成
 - C# `StateMachine` 的 enter/exit/transition/Started/Transitioned 回调抛错后会停机并清空 current；`Clear` 仍保证移除注册，修复原因后可重新注册并 `Start`。
 - `LogBuffer` 会复制结构化 data 的字典层，调用方可继续修改原字典；字典内对象仍由调用方负责不可变性或深拷贝，`ForwardTo` 不允许形成 buffer 转发环。
 
+## GM
+
+启用 `app` Kit 并同步后，`AppRoot` 已装配 `FGM` 和 `FGMLogic`。宿主显式启用调试并注册命令后，默认 F1 打开或关闭面板，Escape 优先关闭下拉／文本菜单，否则关闭面板。默认 `FDebug` 不启用，发布构建还受 release 许可限制。内置界面、校验错误和执行提示使用中文；宿主为命令提供标题、说明、目录和参数名，机器 ID、字段和错误码无需翻译。
+
+下面的 GD 示例只回显输入，可直接放进继承 `AppRoot` 的宿主 app 脚本：
+
+```gdscript
+extends AppRoot
+
+func on_app_setup() -> void:
+    debug_service().set_enabled(true)
+    var result: Dictionary = gm_service().register_command(
+        &"example.app",
+        {
+            "id": "debug.echo",
+            "title": "回显文本",
+            "description": "验证 GM 参数输入和结果显示。",
+            "section": "全局",
+            "category": "诊断",
+            "scope": "global",
+            "source": "示例应用",
+            "target_name": "",
+            "order": 0,
+            "risk": "normal",
+            "args": [
+                {"id": "text", "label": "内容", "kind": "text",
+                 "required": true, "default": "GM 已就绪"}
+            ]
+        },
+        Callable(self, "_gm_echo")
+    )
+    if not result.get("ok", false):
+        push_error(str(result.get("message", "GM 命令注册失败")))
+
+func _gm_echo(values: Dictionary) -> Dictionary:
+    return {"ok": true, "message": values["text"]}
+```
+
+- `section` 和 `category` 分别为两层目录，缺省均为“通用”；`scope` 只接受 `global / target`，`source` 标识命令来源，`target_name` 描述目标环境，`order` 是目录内排序整数。搜索会跨目录查找所有已注册命令，空白分隔的多个词必须全部匹配 ID、标题、说明或目录。
+- 每次打开默认显示“最近使用”，居中展开；可转到目录、收藏或注册诊断。当前打开期间切换命令会保存并恢复各自参数草稿，关闭后草稿重置。收藏和历史由服务管理，不随关闭面板丢失。
+- 拖动标题栏可移动面板；点击“收起”保留当前命令、已填参数及待确认操作，在快捷栏执行当前命令，点击“展开”恢复完整表单。展开／收起保持窗口中心；视口边界会保留可操作位置。最近使用页的快捷栏对应所选历史。
+- `caution / destructive` 首次执行展开确认区域；可在定义中填写 `confirmation` 自定义提示。点击“确认执行”，或保留同一待确认命令及参数后收起再点击快捷执行，才会完成第二次确认。修改参数、切换命令和命令注册表变化都会撤销旧确认；收藏／历史／诊断的普通刷新不撤销确认。“执行并关闭”仍通过相同门禁，实际执行返回后关闭面板。
+- `gm_panel().set_minimized(true)` 收起已打开面板，传 `false` 展开；不会打开已关闭面板。`is_minimized()` 仅在打开且收起时为 `true`。`set_open_key(KEY_F2)` 等可替换默认快捷键，不能使用 `KEY_NONE / KEY_ESCAPE`；`is_open_shortcut(event)` 识别配置后的键，标题提示同步更新。
+- 在 AppRoot 外独立使用时，先 `gm.setup(debug, log, history_limit)`，再按需 `gm.set_storage_path(path)`、`panel.setup(ui, gm)`，转发输入到 `panel.handle_input(event)` 并每帧调用 `panel.tick(dt)`。`panel` 提供 `open_panel / toggle / close / is_open / set_open_key / is_open_shortcut / set_minimized / is_minimized / blocks_input / refresh / clear`；AppRoot 已负责装配和推进，无需重复调用。
+- AppRoot 默认将收藏和历史存于项目的 `user://gm/history_and_favorites.dat`。自动化测试或诊断可通过 `FW_GM_STORAGE_PATH` 指定独立绝对文件路径；其内容是二进制包，建议使用 `.dat / .bin` 后缀。独立服务的 `setup` 默认不读写磁盘，显式调用 `set_storage_path` 才启用；`set_storage_path("")` 停止后续写盘，保留内存数据。路径拒绝 `res://`、相对路径及父目录跳转。
+- `set_storage_path(path)` 返回 `{ok, code?, message}`，可检查初始化结果；损坏、未知版本、类型或序号异常的缓存会拒绝整体加载，现有内存状态保持不变。缓存保留完整 int64 并禁止对象反序列化，文件限 2 MiB、收藏和可持久化历史各限 10000 项；写入采用同目录临时文件和原子替换。保存失败仍可使用当前会话数据，在“注册诊断”中查看 `@storage` 的失败原因；不能把内存操作成功理解为写盘成功。`clear/setup` 清内存与路径绑定，绝不删除已有缓存文件。
+- `favorites()` 提供显示元数据快照，`is_favorite(id)` 查询，`toggle_favorite(id)` 添加或取消收藏，`remove_favorite(id)` 幂等删除。收藏不保存参数；当前环境未注册的收藏仍显示名称、目录和来源，可保留或取消。
+- “最近使用”显示保存的执行记录和详情：时间、目标、参数与结果。“载入参数”只恢复表单，“再次执行”重新查询当前注册命令并检查实时参数、目标和风险确认。原命令卸载后历史仍保留但不能执行；动态选项过期会显示失败原因，修正参数后再执行。
+- 动态下拉在注册时传入 `options_provider`：`func(arg_id, previous_values) -> Dictionary` 返回 `{"ok": true, "options": [{"value": "stable_id", "label": "显示名"}]}`。dropdown 参数的 `depends_on` 列出前置参数 ID；依赖为空或无效时不会调用 provider，provider 使用全部已规范化的有效前置值查询当前选项。失败返回 `{"ok": false, "message": "原因"}`。
+- `availability` 回调接收规范化参数并返回 `{ok, message?}`。将场景、目标和当前业务前置条件放在此处；handler 仍须通过宿主权威入口执行并返回成功或失败。可选 int/float 留空时不进入 values；其他可选文本／下拉空值为 `""`，布尔缺省为 `false`，handler 应使用适当的 `get` 默认值。
+- 用 `inspect_command(id, values)` 更新自定义面板，它的 `options` 按参数 ID 分组，`errors` 给出参数错误，`ok/code` 标识检查结果。执行统一调用 `execute(id, values)`；`risk = "caution" / "destructive"` 需要明确确认后传入 `confirmed = true`。正式执行总会重新检查门禁、数值类型及边界、实时选项和可用性，不依赖先前面板检查。
+- 每个 mode 使用稳定且独占的 owner，离开时在依赖释放前调用 `gm_service().unregister_owner(owner)`，避免留下引用旧 context 的回调；这会清理该 owner 的注册诊断并保留历史、收藏。`diagnostics()` 返回 `{owner, id, message, code}`；同 owner 和 ID 的失败会替换，不随刷新无限积累，最多保留 256 项。`clear_diagnostics(owner)` 清理一个模块，省略 owner 清理全部；面板“注册诊断”集中显示这些信息。
+- `changed()` 通知一般刷新，`registry_changed()` 只通知命令注册表变化，`executed(entry)` 提供独立执行记录快照；自定义面板应区分注册表失效与收藏／历史刷新，避免普通刷新误取消确认。`history()` 的每项包含 `sequence / time_msec / time_text / id / title / section / category / source / scope / target_name / values / result`，通过 `result.ok` 区分成功与失败，不解析显示文本。handler 的可选 `data` 可以包含可复制的值、无循环数组或字典，不返回 `Object / Callable / Signal`；持久化还限制嵌套深度与集合／字符串长度。
+- 面板展开或收起时框架都会拦截事件输入；收起后的全屏遮罩虽然透明，仍阻断游戏输入，关闭面板后才能恢复操作。自行调用 `Input.is_action_pressed` 等轮询 API 的宿主，在生成玩法意图前检查 `blocks_gameplay_input()`；它只阻止新输入，不暂停模拟或删除已提交意图。
+- GD handler 经自己的 context 数据入口提交操作；若入口只排队，结果应表述为“已提交”，实际结果继续由正常 view/event 返回。C# 适配链为 `FGM handler -> 宿主 Godot bridge -> GameCore 意图入口 -> 权威 system/rules -> view/event`；新增协议时修改现有 `schema/bridge/intent.proto` 及对应值、事件定义，再运行 bridge 生成。格式由 bridge 转换，业务条件、范围和目标合法性由 core 再校验，不直接从 GM 写 system state。
+- provider、availability、handler 均为同步 Callable，分别接受 2、1、1 个参数；可预期错误使用结构化结果，不依赖 GDScript 捕获任意运行时错误。GM 不替代权限边界、沙箱或业务事务，不能保证回调部分写入后的回滚。
+
+在 FWC 仓库根运行 GM 集成验收；替换为本机 Godot 4.6.2 可执行文件：
+
+```powershell
+dotnet build ./csharp/FwGen/FwGen.csproj -c Release
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./tools/test-gm.ps1 -GodotBin "D:/Godot/Godot_v4.6.2-stable_win64_console.exe" -Capture
+```
+
+默认验证 `gdscript`；验证 C# 模板时增加 `-Runtime csharp`，并使用同版本 Godot .NET 的 console 可执行文件。`-Capture` 可省略。脚本保留 `.local/gm/<guid>` 下的临时工程、日志及可选截图并输出路径。运行时和服务合同变更仍须运行完整 `tools/test.ps1 / tools/test.sh`；聚焦探针不能替代宿主实际游戏验收。
+
+需交互检查时，将下面路径换成脚本输出的临时工程，并用对应 Godot 启动演示模式：
+
+```powershell
+& "D:/Godot/Godot_v4.6.2-stable_win64_console.exe" --path "<临时工程绝对路径>" --script res://tests/gm_runtime.gd -- --demo
+```
+
+这组验收不代表已完成 Web 导出或浏览器运行验证。
+
 ## 验证
 - 最小验证：`fwc/tools/check.ps1`。
 - 提交前验证：`fwc/tools/test.ps1`。

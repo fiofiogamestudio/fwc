@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `app` 新增 `FGM / FGMLogic / FGMForm`：按 owner 注册命令、严格参数及动态下拉校验、统一确认与执行结果、有界历史，以及搜索/分类/收藏面板。AppRoot 装配服务并提供 F1/Escape 与输入拦截；默认关闭，宿主通过既有 bridge/core 或 GD context 注册自己的权威入口。新增 GM 合同、GUI 与布局探针，已有工程需重新运行 `sync`。
 - FWC 的 `csharp/.gdignore` 隔离命令行生成器与验证器，阻止 Godot 首次导入在组件内生成工具源码的 `.uid`；完整路径矩阵在独立 Git 夹具中检查生成、构建、导入及运行后组件仍然干净。
 - **新工程路径调整**：默认组件目录由 `fw/` 改为 `fwc/`，`new` 新增 `-FrameworkPath` / `--framework-path` 显式工程内路由。模板、justfile、Kit 引用、运行探针和生成器源码指纹使用实际位置；Windows/Linux CI 覆盖默认与含空格嵌套路径。旧工程由维护者自行选择目录并重生成，不自动迁移；`fw.toml`、`Fw.*` 与 `scripts/_fw/fw` 不变。
 - 代码仓库更名为 FWC（`fiofiogamestudio/fwc`），宿主 `fw/`、`fw.toml`、`Fw.*`、生成协议与 CLI 保持兼容。通用 Agent 技能迁至独立 FWS 的 `fw-code`；FWC 和默认模板移除旧 `fw` 技能，文档仍由 FWC 自己维护。已有宿主技能需审阅定制后显式迁移，升级不会自动删除。

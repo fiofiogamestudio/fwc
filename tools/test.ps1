@@ -351,6 +351,21 @@ try {
                 -Label "Godot runtime check" `
                 -TimeoutSeconds $GodotRunTimeoutSeconds
             Assert-GodotLog -Path $RuntimeLog -Label "Godot runtime check" -AllowFaultInjection
+            $GMTestDir = Join-Path $TestRoot 'tests'
+            New-Item -ItemType Directory -Path $GMTestDir -Force | Out-Null
+            foreach ($Name in @('gm_runtime.gd', 'gm_runtime.gd.uid', 'gm_service_test.gd', 'gm_service_test.gd.uid')) {
+                Copy-Item -LiteralPath (Join-Path $FwLink "tests/$Name") -Destination (Join-Path $GMTestDir $Name)
+            }
+            $GMLog = Join-Path $TestRoot 'godot_gm.log'
+            Invoke-Godot `
+                -Executable $Godot `
+                -Arguments @('--headless', '--path', $TestRoot, '--log-file', $GMLog, '--script', 'res://tests/gm_runtime.gd') `
+                -Label 'Godot GM interaction check' `
+                -TimeoutSeconds $GodotRunTimeoutSeconds
+            Assert-GodotLog -Path $GMLog -Label 'Godot GM interaction check'
+            if ((Get-Content -LiteralPath $GMLog -Raw) -notmatch 'GM_RUNTIME_OK') {
+                throw 'GM interaction test did not reach its success marker.'
+            }
             $ServicesLog = Join-Path $TestRoot "godot_services.log"
             Invoke-Godot `
                 -Executable $Godot `

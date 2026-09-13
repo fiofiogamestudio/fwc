@@ -35,7 +35,7 @@
 
 ## Runtime
 - Godot 运行链是 `AppRoot -> BaseMode -> SystemManager`。
-- `AppRoot` 创建 mode host、app system scope、`FUI`、`FPool`、`FAsset`、`FLocalization`、`FEventBus`、`FLog`、`FAudio`、`FDisplay` 和 `FDebug`，并负责 mode 切换。
+- `AppRoot` 创建 mode host、app system scope、`FUI`、`FPool`、`FAsset`、`FLocalization`、`FEventBus`、`FLog`、`FAudio`、`FDisplay`、`FDebug`、`FGM` 和 `FGMLogic`，并负责 mode 切换。
 - `BaseMode` 负责场景、Godot system 和 presentation 装配。
 - `SystemManager` 按 phase 缓存后的顺序执行 `init / tick / shutdown`，shutdown 使用反向顺序。
 - C# `SystemRuntime` 使用同样的生命周期和 phase 语义，由 `GameCore` 持有。
@@ -146,6 +146,22 @@
 - `FBodyOrientation` 是不读取输入或场景树的纯表现解析器。它把移动朝向、权威瞄准、动作状态和宿主策略解析为下身朝向、动作坐标系朝向、目标上身扭转与平滑后的可见扭转。移动时下身始终由移动朝向所有，`committed` 权重只可在站立时带动下身；站立且超过软限制时才允许归中。动作坐标系必须立即跟随权威瞄准，不得被归中速度、可见扭转平滑或扭转上限修改。
 - `FSkeletonAppearanceModifier` 是与具体模型无关的非权威骨骼比例层。宿主用语义骨骼 profile 映射 Rig，并为每根骨骼声明正数最小/最大缩放；Modifier 会在应用前夹取请求、忽略未映射或非法调整、保留原始姿态基准，并在清空或重新配置时恢复该基准。它只处理骨骼局部缩放，不负责换装资源、材质、碰撞体或属性。
 - logic 读取 context 中的 VM/event，通过 context 数据入口或 intent 提交操作，不持有 system 本体。
+
+## GM
+- `app` Kit 提供通用 GM 服务 `FGM`（`scripts/fw/rt/gm/_gm.gd`）和面板 `FGMLogic`；`FDebug` 负责能力开关，服务拥有命令、收藏和执行历史，logic 只管理面板会话。C# 与 GDScript 客户端共用这套 Godot 服务，不增加独立 Kit 或 Lua 依赖。内置界面、校验和执行提示使用中文；宿主负责命令显示文案，机器 ID、字段和错误码保持稳定。
+- `AppRoot.gm_service()` / `gm_panel()` 分别提供服务和面板，`BaseMode.gm_service()` 转发服务。宿主显式启用 `FDebug` 后，默认 F1 切换面板；`FGMLogic.set_open_key(key)` 可指定其他非空、非 Escape 快捷键，`is_open_shortcut(event)` 用于统一识别。Escape 优先关闭当前下拉或文本菜单，否则关闭 GM。面板开关不停止 system tick；展开和收起时都阻断游戏输入，收起后遮罩透明但仍拦截事件；轮询输入的宿主须检查 root/mode 的 `blocks_gameplay_input()`。
+- `FGMLogic.set_minimized(value: bool)` 收起或展开已打开的面板，`is_minimized()` 仅在打开且收起时为 `true`。两种状态的标题栏均可拖动，收起／展开保持窗口中心，并按视口边界恢复可操作位置。收起保留当前命令、参数草稿和待确认操作；关闭则清理这些会话状态，下次默认居中展开“最近使用”。窗口尺寸和边界适配是框架策略，不规定与其他引擎逐像素相同。
+- 面板提供 `section / category` 两层目录、收藏、最近使用和注册诊断。搜索独立于当前目录，在全部已注册命令的 ID、标题、说明及两层目录中进行不区分大小写的多词 AND 匹配。同一次打开期间按命令缓存参数草稿，切换命令后可恢复；关闭或 `clear/setup` 清理草稿。选择其他命令、修改参数和注册表变化会撤销待确认操作，普通收藏／历史／诊断刷新不会撤销。
+- 展开面板提供“执行”及“执行并关闭”；收起后的快捷栏执行当前命令，最近使用页则执行所选历史。`caution / destructive` 首次执行会展开并显示宿主的 `confirmation` 文案；用户确认后重新校验再执行。待确认状态下收起后再次点击同一命令及参数的快捷执行，视为第二次确认；改变命令、参数或注册表后必须重新确认。历史重新执行同样不能绕过风险门禁。
+- `FGM.setup(debug, log = null, history_limit = 100)` 绑定启用门禁、可选日志和有界历史，默认只使用内存。`register_command(owner, definition, handler, options_provider, availability)` 按 owner 注册，`unregister_owner(owner)` / `unregister_command(id)` 注销；重复 ID 和无效定义返回结构化失败，不覆盖当前命令。`clear()` 清理内存和存储路径绑定，绝不删除或重写磁盘缓存。
+- 命令定义字段为 `id / title / description / section / category / scope / source / target_name / confirmation / order / risk / args`；未知字段拒绝。旧合法定义兼容：`section / category` 默认“通用”，`scope` 默认 `global` 且仅支持 `global / target`，`source / target_name / confirmation / description` 默认空字符串，`order` 默认整数 `0`；风险为 `normal / caution / destructive`。同目录按 `order`、标题排序，面板展示范围、来源和当前目标环境。
+- 参数包含 `id / label / kind / required / default / min / max / options / depends_on`，类型为 `text / text_area / int / float / bool / dropdown`；`depends_on` 只用于 dropdown，且只引用前面已声明的参数。下拉选项为 `{value: String, label: String}`；静态选项放在 `options`，动态选项通过 `options_provider(arg_id, normalized_previous_values)` 返回 `{ok, message?, options}`。`availability(values)` 返回 `{ok, message?}`，`handler(values)` 返回 `{ok, message?, data?}`；回调须把预期失败转换成结构化结果。
+- `commands()` 返回描述快照；`inspect_command(id, values = {})` 返回 `{ok, code, message, command, values, options, errors, available}`。`execute(id, values = {}, confirmed = false)` 根据当前注册 ID 重新检查门禁、参数、实时选项和可用性；两类风险命令都必须确认，结果为 `{ok, code, message, data?}`，业务拒绝不得当作成功。发布构建许可、参数类型及边界、实时目标校验保持框架的严格策略。
+- `favorites()` 返回 `{id, title, section, category, source, scope, target_name}` 快照，不保存参数；`is_favorite(id)` 查询，`toggle_favorite(id)` 返回结构化结果，`remove_favorite(id)` 幂等删除。新增收藏要求当前命令已注册；owner 注销后收藏仍保留，面板显示不可用原因并允许取消收藏。
+- `history()` 返回有界记录 `{sequence, time_msec, time_text, id, title, section, category, source, scope, target_name, values, result}`。面板提供完整记录详情、“载入参数”和“再次执行”；载入只恢复表单，执行必须查询当前注册命令，重新校验参数及可用性。未注册历史保留显示信息但禁止执行。结果 `data` 接受可复制的标量、Godot 数学值、PackedArray 及无循环容器，不接受 `Object / Callable / Signal` 或嵌套超过 32 层的容器。
+- `set_storage_path(path: String) -> Dictionary` 显式启用收藏和历史持久化，接受 `user://` 文件或绝对文件路径，拒绝 `res://`、相对路径和父目录跳转；空字符串只关闭写盘，保留内存。AppRoot 默认使用 `user://gm/history_and_favorites.dat`，环境变量 `FW_GM_STORAGE_PATH` 可覆盖为独立调试产物路径。私有 `_gm_storage.gd` 使用版本化、长度和 SHA-256 校验的 Variant 二进制包，禁用对象反序列化，完整保留 int64；文件上限 2 MiB，收藏和可持久化历史各最多 10000 项，加载前校验结构、类型、长度及历史序号。同目录临时写入和原子替换保护已有缓存，损坏文件不会污染当前状态，读写失败进入诊断而不伪造已落盘。
+- `diagnostics()` 返回 `{owner, id, message, code}` 快照；同 owner 和 ID 的注册失败替换旧条目，成功注册及 owner 注销清理对应诊断，最多保留 256 项；存储错误使用 `@storage` owner。`clear_diagnostics(owner = &"")` 清理指定 owner，空 owner 清理全部。`registry_changed()` 仅通知命令注册表变化，`changed()` 通知界面刷新，`executed(entry)` 通知执行记录；收藏、历史和诊断更新不能冒充注册表变化。
+- 宿主提供具体命令及状态来源。C# handler 经 bridge 向 `GameCore` 提交意图，GD handler 经 context 数据入口提交；服务和面板不直接访问玩法 system 或状态。GM 不提供脚本沙箱、远程身份鉴权、跨语言事务或业务回滚，GDScript 回调错误也不具有 C# 异常捕获语义。
 
 ## Bridge
 - bridge 是 Godot 与 C# core 的唯一运行时边界。

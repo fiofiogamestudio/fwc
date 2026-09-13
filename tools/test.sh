@@ -165,12 +165,18 @@ if [[ -n "${GODOT_DOTNET}" && -x "${GODOT_DOTNET}" ]]; then
     -e 's#res:fw/scripts/fw#res:scripts/_fw/fw#g' \
     "${TEST_ROOT}/${FRAMEWORK_PATH}/tools/verify_runtime.gd" > "${TEST_ROOT}/scripts/_fw_probe/_verify_runtime.gd"
   timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_runtime.log" --script "res://scripts/_fw_probe/_runtime_test.gd"
+  mkdir -p "${TEST_ROOT}/tests"
+  for gm_test in gm_runtime.gd gm_runtime.gd.uid gm_service_test.gd gm_service_test.gd.uid; do
+    cp "${TEST_ROOT}/${FRAMEWORK_PATH}/tests/${gm_test}" "${TEST_ROOT}/tests/${gm_test}"
+  done
+  timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_gm.log" --script "res://tests/gm_runtime.gd"
+  grep -q 'GM_RUNTIME_OK' "${TEST_ROOT}/godot_gm.log"
   timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_services.log" --script "res://scripts/_fw_probe/_verify_runtime.gd"
   GODOT_BIN="${GODOT_DOTNET}" bash "${TEST_ROOT}/${FRAMEWORK_PATH}/tools/verify_runtime.sh" "${TEST_ROOT}"
   timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_game.log" --quit-after 3
   test -f "${TEST_ROOT}/.godot/global_script_class_cache.cfg"
   ! grep -Eiq 'SCRIPT ERROR|Parse Error|Compile Error|Can.t run project|^ERROR:' \
-    "${TEST_ROOT}/godot_editor.log" "${TEST_ROOT}/godot_services.log" "${TEST_ROOT}/godot_game.log"
+    "${TEST_ROOT}/godot_editor.log" "${TEST_ROOT}/godot_services.log" "${TEST_ROOT}/godot_game.log" "${TEST_ROOT}/godot_gm.log"
   ! sed \
     -e "/^ERROR: System 'second' init must return true; initialization failed\.$/d" \
     -e '/^ERROR: System manager tick cannot be reentered\.$/d' \
