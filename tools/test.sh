@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FW_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-FRAMEWORK_PATH="${FW_TEST_FRAMEWORK_PATH:-fwc}"
+FRAMEWORK_PATH="${FW_TEST_FRAMEWORK_PATH:-fw/fwc}"
 IFS='/' read -r -a path_parts <<<"$FRAMEWORK_PATH"
 [[ -n "$FRAMEWORK_PATH" && "$FRAMEWORK_PATH" != */ ]] || exit 1
 for part in "${path_parts[@]}"; do
@@ -112,26 +112,26 @@ printf '%s\n' \
   '  <PropertyGroup>' \
   '    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>' \
   '  </PropertyGroup>' \
-  '  <Import Project="csharp/_gen/_fw_host.props" />' \
+  '  <Import Project="src/csharp/_gen/_fw_host.props" />' \
   '</Project>' > "${TEST_ROOT}/host_audit.csproj"
 dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" check
-generated_before="$(cd "${TEST_ROOT}" && find scripts/_gen scripts/_fw csharp/_gen "${FRAMEWORK_PATH}/scripts/.gdignore" -type f -print0 | sort -z | xargs -0 sha256sum)"
+generated_before="$(cd "${TEST_ROOT}" && find src/scripts/_gen src/scripts/_fw src/csharp/_gen "${FRAMEWORK_PATH}/scripts/.gdignore" -type f -print0 | sort -z | xargs -0 sha256sum)"
 for command in sync system bridge config; do
   dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" "${command}"
 done
-generated_after="$(cd "${TEST_ROOT}" && find scripts/_gen scripts/_fw csharp/_gen "${FRAMEWORK_PATH}/scripts/.gdignore" -type f -print0 | sort -z | xargs -0 sha256sum)"
+generated_after="$(cd "${TEST_ROOT}" && find src/scripts/_gen src/scripts/_fw src/csharp/_gen "${FRAMEWORK_PATH}/scripts/.gdignore" -type f -print0 | sort -z | xargs -0 sha256sum)"
 [[ "${generated_before}" == "${generated_after}" ]] || {
   echo "repeated generation is not deterministic" >&2
   exit 1
 }
-printf '\n// tampered\n' >> "${TEST_ROOT}/csharp/_gen/_core_systems.cs"
+printf '\n// tampered\n' >> "${TEST_ROOT}/src/csharp/_gen/_core_systems.cs"
 if dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" check; then
   echo "fw check accepted a modified generated file" >&2
   exit 1
 fi
 dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" system
 dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" check
-printf '\n# tampered\n' >> "${TEST_ROOT}/scripts/_fw/fw/rt/system/_app_root.gd"
+printf '\n# tampered\n' >> "${TEST_ROOT}/src/scripts/_fw/fw/rt/system/_app_root.gd"
 if dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" check; then
   echo "fw check accepted a modified kit projection" >&2
   exit 1
@@ -139,14 +139,15 @@ fi
 dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" sync
 dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" check
 dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" config_pack
-pack_before="$(cd "${TEST_ROOT}" && find pack/config -type f -print0 | sort -z | xargs -0 sha256sum)"
+pack_before="$(cd "${TEST_ROOT}" && find assets/config -type f -print0 | sort -z | xargs -0 sha256sum)"
 dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" config_pack
-pack_after="$(cd "${TEST_ROOT}" && find pack/config -type f -print0 | sort -z | xargs -0 sha256sum)"
+pack_after="$(cd "${TEST_ROOT}" && find assets/config -type f -print0 | sort -z | xargs -0 sha256sum)"
 [[ "${pack_before}" == "${pack_after}" ]] || {
   echo "repeated config packing is not deterministic" >&2
   exit 1
 }
-dotnet build "${TEST_ROOT}/fw_audit.csproj" -c Release
+dotnet build "${TEST_ROOT}/fw_audit.sln" -c ExportRelease
+dotnet build "${TEST_ROOT}/fw_audit.sln" -c Release
 dotnet build "${TEST_ROOT}/host_audit.csproj" -c Release
 assert_framework_clean 'scaffold, generation and Release builds'
 
@@ -156,22 +157,24 @@ if [[ -n "${GODOT_DOTNET}" && -x "${GODOT_DOTNET}" ]]; then
   assert_framework_clean 'Godot resource import'
   dotnet run --project "${GENERATOR}" -c Release -- --root "${TEST_ROOT}" check
   dotnet build "${TEST_ROOT}/fw_audit.csproj" -c Debug
-  mkdir -p "${TEST_ROOT}/scripts/_fw_probe"
-  sed -e 's#res://fw/scripts/fw#res://scripts/_fw/fw#g' \
+  mkdir -p "${TEST_ROOT}/src/scripts/_fw_probe"
+  sed -e 's#res://fw/scripts/fw#res://src/scripts/_fw/fw#g' \
+    -e 's#res://fw/tests/gm_service_test.gd#res://src/tests/gm_service_test.gd#g' \
     -e "s#res://fw/tests/#res://${FRAMEWORK_PATH}/tests/#g" \
-    "${TEST_ROOT}/${FRAMEWORK_PATH}/tests/runtime_test.gd" > "${TEST_ROOT}/scripts/_fw_probe/_runtime_test.gd"
+    "${TEST_ROOT}/${FRAMEWORK_PATH}/tests/runtime_test.gd" > "${TEST_ROOT}/src/scripts/_fw_probe/_runtime_test.gd"
   sed \
-    -e 's#res://fw/scripts/fw#res://scripts/_fw/fw#g' \
-    -e 's#res:fw/scripts/fw#res:scripts/_fw/fw#g' \
-    "${TEST_ROOT}/${FRAMEWORK_PATH}/tools/verify_runtime.gd" > "${TEST_ROOT}/scripts/_fw_probe/_verify_runtime.gd"
-  timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_runtime.log" --script "res://scripts/_fw_probe/_runtime_test.gd"
-  mkdir -p "${TEST_ROOT}/tests"
+    -e 's#res://fw/scripts/fw#res://src/scripts/_fw/fw#g' \
+    -e 's#res:fw/scripts/fw#res:src/scripts/_fw/fw#g' \
+    "${TEST_ROOT}/${FRAMEWORK_PATH}/tools/verify_runtime.gd" > "${TEST_ROOT}/src/scripts/_fw_probe/_verify_runtime.gd"
+  mkdir -p "${TEST_ROOT}/src/tests"
   for gm_test in gm_runtime.gd gm_runtime.gd.uid gm_service_test.gd gm_service_test.gd.uid; do
-    cp "${TEST_ROOT}/${FRAMEWORK_PATH}/tests/${gm_test}" "${TEST_ROOT}/tests/${gm_test}"
+    sed -e 's#res://scripts/#res://src/scripts/#g' -e 's#res://tests/#res://src/tests/#g' \
+      "${TEST_ROOT}/${FRAMEWORK_PATH}/tests/${gm_test}" > "${TEST_ROOT}/src/tests/${gm_test}"
   done
-  timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_gm.log" --script "res://tests/gm_runtime.gd"
+  timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_runtime.log" --script "res://src/scripts/_fw_probe/_runtime_test.gd"
+  timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_gm.log" --script "res://src/tests/gm_runtime.gd"
   grep -q 'GM_RUNTIME_OK' "${TEST_ROOT}/godot_gm.log"
-  timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_services.log" --script "res://scripts/_fw_probe/_verify_runtime.gd"
+  timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_services.log" --script "res://src/scripts/_fw_probe/_verify_runtime.gd"
   GODOT_BIN="${GODOT_DOTNET}" bash "${TEST_ROOT}/${FRAMEWORK_PATH}/tools/verify_runtime.sh" "${TEST_ROOT}"
   timeout "${GODOT_RUN_TIMEOUT_SECONDS}s" "${GODOT_DOTNET}" --headless --path "${TEST_ROOT}" --log-file "${TEST_ROOT}/godot_game.log" --quit-after 3
   test -f "${TEST_ROOT}/.godot/global_script_class_cache.cfg"

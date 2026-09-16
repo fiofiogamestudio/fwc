@@ -5,11 +5,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $FwRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$ResolvedProjectRoot = if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
-    (Resolve-Path (Join-Path $FwRoot "..")).Path
-} else {
-    (Resolve-Path $ProjectRoot).Path
-}
+. (Join-Path $PSScriptRoot 'project.ps1')
+$ResolvedProjectRoot = Resolve-FwProjectRoot -RequestedRoot $ProjectRoot -FrameworkRoot $FwRoot
 $ProjectPrefix = $ResolvedProjectRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
 if (-not $FwRoot.StartsWith($ProjectPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw 'The runtime probe must be installed inside the specified project root.'

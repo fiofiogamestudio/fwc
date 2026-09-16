@@ -5,7 +5,7 @@ param(
 
     [string]$GeneratorProject = "",
 
-    [string]$FrameworkPath = "fwc",
+    [string]$FrameworkPath = "fw/fwc",
 
     [ValidateSet("csharp", "gdscript")]
     [string]$Runtime,
@@ -21,14 +21,11 @@ foreach ($Part in $FrameworkPath.Split('/')) {
     }
 }
 
-$ResolvedProjectRoot = if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
-    (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-} else {
-    (Resolve-Path $ProjectRoot).Path
-}
+. (Join-Path $PSScriptRoot 'project.ps1')
+$ResolvedProjectRoot = Resolve-FwProjectRoot -RequestedRoot $ProjectRoot -FrameworkRoot (Resolve-Path (Join-Path $PSScriptRoot '..')).Path -FrameworkPath $FrameworkPath
 
 $ResolvedGeneratorProject = if ([string]::IsNullOrWhiteSpace($GeneratorProject)) {
-    Join-Path $ResolvedProjectRoot "$FrameworkPath/csharp/FwGen/FwGen.csproj"
+    Join-Path $PSScriptRoot "../csharp/FwGen/FwGen.csproj"
 } else {
     $GeneratorProject
 }
@@ -41,9 +38,9 @@ try {
         "--",
         "--root", $ResolvedProjectRoot,
         "craft",
-        "fw-new",
-        "--framework-path", $FrameworkPath
+        "fw-new"
     )
+    if ($PSBoundParameters.ContainsKey('FrameworkPath')) { $DotnetArgs += @('--framework-path', $FrameworkPath) }
     if (-not [string]::IsNullOrWhiteSpace($Name)) {
         $DotnetArgs += @("--name", $Name)
     }

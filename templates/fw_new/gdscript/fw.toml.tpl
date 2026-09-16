@@ -5,20 +5,20 @@ name = "__PROJECT_NAME__"
 game = "gdscript"
 
 [schema]
-system = "schema/systems.toml"
-config = "schema/config"
+system = "src/schema/systems.toml"
+config = "src/schema/config"
 
 [gen]
-gdscript = "scripts/_gen"
+gdscript = "src/scripts/_gen"
 
 [data]
-config = "data/config"
+config = "src/config"
 
 [pack]
-config = "pack/config"
+config = "assets/config"
 
 [script]
-gdscript = "scripts"
+gdscript = "src/scripts"
 
 [use]
 game = ["app"]
@@ -26,3 +26,9 @@ host = []
 
 [dotnet]
 fwgen = "__FW_PATH__/csharp/FwGen/FwGen.csproj"
+
+[layout]
+scenes = "assets/scenes"
+prefabs = "assets/prefabs"
+tools = "src/tools"
+tests = "src/tests"

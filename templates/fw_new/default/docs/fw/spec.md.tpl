@@ -1,36 +1,41 @@
 # FWC Spec
 
 ## 结构
-- FWC 是可复用代码框架仓库；新宿主默认安装在 `fwc/`，只保存运行时、生成器、模板、工具和通用文档。顶层 FW 负责可选的组件编排，不成为 FWC 的运行依赖。
-- `fwc/core/cs`：C# 目标必带的 `Fw.Core`，GDScript 客户端不引用该程序集；`fwc/kit/<id>`：`app / anim / net / rec / ai / lua`。离线能力分别位于 `fwc/tool/train`、`fwc/tool/e2e`、`fwc/csharp/FwGen` 与 `fwc/templates`；FWE 是外部可选编辑器，不是 FW 内置 Kit。
-- `fwc/csharp/.gdignore` 是仓库内维护的 Godot 扫描边界：生成器和验证器是命令行工具，不作为游戏资源导入；不会影响 .NET 工程引用或构建。
+- 本文宿主路径指新模板默认值；运行时读取和检查统一从 `fw.toml` 获取配置，不要求已有工程移动目录。仓库、Godot、FW 使用同一个根；`fw/` 仅是组件容器。
+- FWC 是可复用代码框架仓库；新宿主默认安装在 `fw/fwc/`，只保存运行时、生成器、模板、工具和通用文档。顶层 FW 负责可选的组件编排，不成为 FWC 的运行依赖。
+- `fw/fwc/core/cs`：C# 目标必带的 `Fw.Core`，GDScript 客户端不引用该程序集；`fw/fwc/kit/<id>`：`app / anim / net / rec / ai / lua`。离线能力分别位于 `fw/fwc/tool/train`、`fw/fwc/tool/e2e`、`fw/fwc/csharp/FwGen` 与 `fw/fwc/templates`；FWE 是外部可选编辑器，不是 FW 内置 Kit。
+- `fw/fwc/csharp/.gdignore` 是仓库内维护的 Godot 扫描边界：生成器和验证器是命令行工具，不作为游戏资源导入；不会影响 .NET 工程引用或构建。
 - `fw.toml`：宿主客户端运行时、工程路径与开发工具入口，只接受固定 section/key，所有路径必须位于工程根目录内。
+- `[layout].scenes / prefabs / tools / tests` 指定场景、表现资源、宿主工具与测试根。省略时分别为 `scenes / prefabs / tools / tests`；新模板显式写入 `assets/scenes / assets/prefabs / src/tools / src/tests`。显式目录必须存在，且不得使用绝对路径、空段或 `.` / `..`；角色、禁止引用和纯 GD 的 C# 依赖扫描使用这些配置，移动目录不降低检查范围。
+- 其他路径沿用 `[script] / [schema] / [gen] / [data] / [pack] / [dotnet]`，不增加重复绑定。`FwGen layout` 在加锁和生成前只读输出 JSON，字段为 `gameProject, generatorProject, scripts, csharp, systemSchema, bridgeSchema, configSchema, configSource, configPack, genGdscript, genCsharp, genFwe, scenes, prefabs, tools, tests, runtime`；路径为工程相对路径并使用 `/`，不适用项为 `null`，查询不创建文件。
+- 新模板将 `start.bat` 放在根目录，唯一快捷入口转交 `src/tools/start.ps1` 的英文菜单。环境路径可来自不提交的 `.env`；菜单支持 Run、Editor、Check、Build，运行/编辑器入口先执行构建、配置校验和打包。FWE/FWA/FWD 由宿主按实际安装情况扩展，FWC 不假定可选组件存在。
 - `[runtime].game`：`csharp` 或 `gdscript`，默认 `csharp`。生成、清单、Kit、检查和构建共用该运行时计划。GDScript 首批只允许 `game = ["app"]`（也可为空）、`host = []`，不支持 C# host 或其他 Kit；禁止把运行时字段当作旧游戏语言转换器。
 - `[use].game / host`：必填，按目标选择 Kit；C# 目标自动引用 `Fw.Core`，GDScript 客户端只投影允许的 GD 能力。缺失时配置加载直接失败。
 - `[use].game_net_adapter / host_net_adapter`：可选字符串，选择 `net` 的目标默认使用 `"lite"`，设置 `"none"` 时不引用 LiteNetLib adapter，只保留 `Fw.Net` 合同供宿主自行装配 transport。两目标互不影响，未选择 `net` 时不得声明该选项。
-- `schema/systems.toml`：system 事实源；GDScript 模式只声明 `godot.*`，C# 模式可同时声明 Godot 与 C# core system。
-- `schema/bridge/*.proto`：C# 模式的 intent、view、event、packet 和公共值类型事实源；GDScript 模式不生成或调用 bridge。
-- `schema/config/*.proto`：配置结构事实源。
-- `data/config/*`：人工维护的配置源数据。
-- `pack/config/*`：生成的运行时配置包，不手改。
-- `scripts/_gen`、`csharp/_gen`：生成代码，不手改；`scripts/_fw` 是启用 Kit 的 Godot 投影，同样不手改。
+- `src/schema/systems.toml`：system 事实源；GDScript 模式只声明 `godot.*`，C# 模式可同时声明 Godot 与 C# core system。
+- `src/schema/bridge/*.proto`：C# 模式的 intent、view、event、packet 和公共值类型事实源；GDScript 模式不生成或调用 bridge。
+- `src/schema/config/*.proto`：配置结构事实源。
+- `src/config/*`：人工维护的配置源数据。
+- `assets/config/*`：生成的运行时配置包，不手改。
+- `src/scripts/_gen`、`src/csharp/_gen`：生成代码，不手改；`src/scripts/_fw` 是启用 Kit 的 Godot 投影，同样不手改。
 - `Directory.Build.props`：开发期 .NET 项目及启用的 C# 宿主/DS 的 target framework 事实源；当前以 Godot 4.6 使用的 `net8.0` 为兼容基线，并允许工具在仅安装较新运行时时按 `Major` 向前运行。
 - `global.json`：固定开发工具使用的 .NET SDK；C# 客户端另使用其中的 `Godot.NET.Sdk` 固定值，游戏项目中 Godot 写回的 SDK/target 必须与配置一致。GD 模板可保留该工具文件，但游戏不引用 `Godot.NET.Sdk`。
-- `scenes/app`、`scenes/env`：应用入口和 mode 环境场景。
-- `prefabs/actor`、`prefabs/form`、`prefabs/widget`、`prefabs/fx`：按表现对象角色组织的资源。
+- `<project>.sln`：C# Godot 导出查找的同名解决方案，引用游戏 `.csproj`，声明 Debug、Release、ExportDebug、ExportRelease；新模板生成稳定的 project GUID，再次 `new` 保留现有文件或恢复缺失文件。纯 GDScript 不生成 `.sln`。该文件是导出前置条件，不以普通程序集编译成功替代。
+- `assets/scenes/app`、`assets/scenes/env`：应用入口和 mode 环境场景。
+- `assets/prefabs/actor`、`assets/prefabs/form`、`assets/prefabs/widget`、`assets/prefabs/fx`：按表现对象角色组织的资源。
 - `Fw.Rt.Net`：通用 transport 与可靠输入语义；当前内置 LiteNetLib adapter，宿主只依赖 `INetTransport`。
 - `Fw.Rt.Animation`：与玩法无关的固定 tick 程序动作采样器；C# Core 与 Godot 表现可对同一组姿态键执行相同缓动、Y-X-Z 四元数插值和有界自适应子采样。
 
 ## Compatibility
-- 新工程安装路径默认 `fwc/`；`craft fw-new --framework-path <相对路径>` 可显式选择工程内的其他位置，包括嵌套目录和空格。入口写入 `fw.toml [dotnet].fwgen`；模板、Kit 定位和生成器指纹从实际入口解析，不另存一份组件路由。
-- 路径各段只允许 ASCII 字母、数字、空格、`_`、`-`、`.`；拒绝空段、`.`/`..`、尾空格/点、绝对路径及逃出项目的符号链接。`fw.toml`、`Fw.*`、生成协议和 `scripts/_fw/fw` 投影不变；旧工程不自动迁移。长期规则中的 `fw/` 是框架根的历史称呼，具体安装位置由入口确定。
+- 新工程安装路径默认 `fw/fwc/`；`craft fw-new --framework-path <相对路径>` 可显式选择工程内的其他位置，包括嵌套目录和空格。入口写入 `fw.toml [dotnet].fwgen`；模板、Kit 定位和生成器指纹从实际入口解析，不另存一份组件路由。
+- 组件安装路径各段只允许 ASCII 字母、数字、空格、`_`、`-`、`.`；拒绝空段、`.`/`..`、尾空格/点、绝对路径及逃出项目的符号链接。`fw.toml`、`Fw.*` 和生成协议保持兼容；Godot 投影跟随 `[script].gdscript`，新工程是 `src/scripts/_fw/fw`，旧工程可以继续 `scripts/_fw/fw`。再次 `new` 未指定组件位置时沿用已有 `[dotnet].fwgen`，不自动迁移组件或源目录。
 - Godot：`4.6.2`；C# 客户端使用 .NET 版本，GDScript 客户端可使用标准版。Godot Web Release 需安装对应版本的导出模板。
 - 构建 SDK：`.NET SDK 10.0.201`；只负责还原和编译，不改变游戏程序集的 API 基线。
 - Target framework：`net8.0`；启用的 C# 游戏、DS、Core 与 Kit 保持一致，命令行工具在缺少 8 运行时时允许 `Major` 向前运行。GDScript 客户端没有 .NET target。
 - 自动验证平台：Windows 与 Linux；macOS 在成为发布目标前再加入 CI。
 - Git tag 提供人类可读的 SemVer 版本，宿主 submodule commit 提供实际的精确版本锁定；二者职责不同。
 - 公共边界覆盖 Godot runtime、Core/Kit、配置入口、生成命令、schema 子集和生成合同。内部生成器类型与实现文件不属于宿主 API。
-- C# 游戏工程引用 `csharp/_gen/_fw_game.props`；DS/host 工程引用 `_fw_host.props`。GDScript 客户端不生成 C# 工程和 props。框架不生成全模块聚合引用，也不保留旧程序集限定类型或旧 Godot 路径。
+- C# 游戏工程引用 `src/csharp/_gen/_fw_game.props`；DS/host 工程引用 `_fw_host.props`。GDScript 客户端不生成 C# 工程和 props。框架不生成全模块聚合引用，也不保留旧程序集限定类型或旧 Godot 路径。
 - `_fwgen_manifest.json` 负责发现生成器、输入或产物漂移，但不代替版本号；宿主升级必须同时审阅 submodule 指针与生成差异。
 
 ## Runtime
@@ -53,7 +58,7 @@
 - content、单帧、编码结果和 flush 间隔都由 `FrameArchiveOptions` 显式设限；调用方必须按自己的数据规模设置有限预算。
 
 ## System
-- `fwgen system` 只解析一次 `schema/systems.toml`，形成共享 `SystemSchema`，生成 Godot 注册入口；只有启用 C# 生成的运行时计划才另生成 C# 注册入口。
+- `fwgen system` 只解析一次 `src/schema/systems.toml`，形成共享 `SystemSchema`，生成 Godot 注册入口；只有启用 C# 生成的运行时计划才另生成 C# 注册入口。
 - Godot system 使用独立 context；生成器创建 system/context，并把 `refs` 绑定到目标 system context。
 - C# core system 当前共享聚合 `CoreContext`，结构仍是 `Refs / Config / State`。
 - 两端统一的是生命周期、phase 和 context 三分法，不要求 context 实例粒度完全相同。
@@ -75,7 +80,7 @@
 - GD 玩法 system 通过 `GameSystemContext.take_intents()` 消费 UI 请求，依据生成的 `_config.gd` 读取 `increment_amount`，维护计数并输出 view/event；UI 使用原有 form/logic。
 - 样例把计数保存到 `user://counter.cfg`，校验版本、类型、范围和大小，临时文件写入成功后替换，持久化失败时不提交该次计数变化。存档属于宿主示例，不是通用云存档服务。
 - 标准 Godot 可启动客户端；`global.json`、`Directory.Build.props` 与 `[dotnet].fwgen` 保留为开发期生成器依赖，不引入游戏 C# 程序集。
-- 模板使用 Compatibility 渲染与单线程 Web preset，包含 `pack/config/*.bin`，排除框架源码、开发工具、源数据和文档。改变资源布局时同步审查导出过滤。
+- 模板使用 Compatibility 渲染与单线程 Web preset，包含 `assets/config/*.bin`，排除框架源码、开发工具、源数据和文档。改变资源布局时同步审查导出过滤。
 - 浏览器运行、刷新持久化及配置包读取需要实际导出验证；Web preset 不表示微信、抖音等小游戏平台已适配。
 
 ## AI
@@ -205,13 +210,13 @@
 - C# typed config 的属性保留 `init` 装配入口，repeated 字段为防御复制后的 `IReadOnlyList<T>`，底层是不可变访问包装，调用方修改传入列表不会改变配置。嵌套 message 使用相同合同，路径列表也不泄漏可变数组。Godot 公开配置入口返回递归只读的缓存快照；无效配置不标记 loaded、不缓存部分值、不伪造默认配置，返回空结果并报告错误，宿主应在启动时拒绝继续。
 - 可选 FWE 合同把 64 位整数字段映射为 string 编辑器并标记 `valueEncoding: "decimal-integer"`；整数 `minimum/maximum` 使用十进制字符串，浮点字段标记 `finite: true`。这些是普通数据元信息，不引入 FWE 运行时依赖。
 - schema 会检查生成的 C# 字段、类型、配置路径和 GDScript parser 名；保留名或名称归一化冲突在写文件前失败。
-- `config_check` 检查 schema 与 `data/config` 的字段一致性。
-- `config_pack` 把源配置打包到 `pack/config`。
+- `config_check` 检查 schema 与 `src/config` 的字段一致性。
+- `config_pack` 把源配置打包到 `assets/config`。
 - CSV 空白单元格按字段缺省处理；Godot 编辑器态读取源 CSV 与 `config_check / config_pack` 使用相同语义，标量回落到 proto3 零值，数组回落为空数组，配置引用回落到默认项。
 - config pack 使用 76-byte `WCFG` header，校验版本、schema SHA-256、payload length 和 payload SHA-256；纯 C# `Fw.Rt.Config.ConfigPack` 是格式实现，生成器负责调用它，生成 codec 只负责文件读取与 typed 映射。
 - 空 `message Fixed32 {}` 是 signed Q24.8 marker；源数据在两端均乘 256、按中点远离零舍入并检查 int32 范围，读取时除 256。C# 使用 `double` 承载结果，从而精确保留整个 Q24.8 范围，包含最大值 `8388607.99609375`；它不是未量化的任意浮点配置。
 - 生成清单只把 config schema 与数据文件布局视为结构输入，普通数据值变化不会要求重生成代码。
-- 默认模板自带最小 `data/config/game.csv.txt`，生成后可立即通过 check/build。
+- 默认模板自带最小 `src/config/game.csv.txt`，生成后可立即通过 check/build。
 - 默认 C# 模板是 `Godot intent -> C# GameSystem -> view/event -> Godot VM` 计数器闭环；GDScript 覆盖模板使用 `GD intent -> GD GameSystem -> view/event -> Godot VM`，包含配置驱动增量与本地存档。
 
 ## Rooms
@@ -226,7 +231,7 @@
 - `RoomDirectoryClient` 仅允许 loopback 使用 HTTP；非本机目录必须使用 HTTPS。注册密钥、心跳 token 和 admission secret 都不得进入客户端或源码配置。
 
 ## 生成
-- `fwgen sync` 读取 `[runtime] / [use]`；C# 模式为 game/host 生成只含 `core + 所选 Kit` 的 props。game 端把启用 Kit 的 GDScript 投影到 `scripts/_fw`，重写内部 `res://` 路径，并按上一版清单删除已禁用 Kit 或旧投影根中的受控输出。GDScript 模式不输出程序集引用。
+- `fwgen sync` 读取 `[runtime] / [use]`；C# 模式为 game/host 生成只含 `core + 所选 Kit` 的 props。game 端把启用 Kit 的 GDScript 投影到 `src/scripts/_fw`，重写内部 `res://` 路径，并按上一版清单删除已禁用 Kit 或旧投影根中的受控输出。GDScript 模式不输出程序集引用。
 - `sync` 在被 Git 忽略的框架脚本根写入 `.gdignore`，让 Godot 只扫描 `[use].game` 选择的投影。
 - `SystemGen`、`BridgeGen`、`ConfigGen` 只编排流程；schema 层先解析并校验完整语义模型，Godot/C# renderer 只消费同一模型，不再各自推断 root、enum 或字段集合。
 - `BridgeModel` 固定一次解析得到 intent/action/event/packet root、enum、view 和字段集合；`ConfigModel` 固定一次解析得到 message、root、字段集合与 schema hash。校验器和 renderer 因此不会使用两套命名或分类规则。
@@ -235,7 +240,7 @@
 - `sync / system / bridge / config / config_pack` 先把本次写入和删除全部放入内存批次，再准备同目录临时文件并提交；进程内任一步失败都会逆序恢复旧文件，新建文件会删除。
 - 生成清单与对应代码在同一批次提交；清单 hash 直接基于待提交字节计算，不会提前认可磁盘旧产物。
 - 内容未变化的文件不会重写；`config_pack` 同批删除不再对应当前 config root 的旧 `.bin`。
-- `_fwgen_manifest.json` 记录生成器、输入和完整输出集合的 hash，包括启用的 FWE 契约；C# 模式放在 `csharp/_gen`，GDScript 模式放在 `scripts/_gen`。`fw check` 拒绝缺失、过期、集合异常或被手改的生成产物，两种模式均保留生成保障。
+- `_fwgen_manifest.json` 记录生成器、输入和完整输出集合的 hash，包括启用的 FWE 契约；C# 模式放在 `src/csharp/_gen`，GDScript 模式放在 `src/scripts/_gen`。`fw check` 拒绝缺失、过期、集合异常或被手改的生成产物，两种模式均保留生成保障。
 - `fw check` 同时检查路径、目录、角色后缀、禁止引用以及 system/bridge/config schema。
 - `new` 在返回成功前自动完成生成、`config_check` 和 `fw check`；非法框架路径在模板写出前拒绝。
 - `new` 默认保留已有文件与 `fw.toml` 运行时；显式 `--runtime` 与既有工程不一致时在模板写出前拒绝，`--force` 也不能转换运行时。
@@ -247,12 +252,12 @@
 - 本地存在 Godot .NET 时继续执行 headless editor 扫描、编辑器改写后的二次 check/build、runtime 故障注入、通用服务探针和主场景启动；可用 `GODOT_BIN` 显式指定可执行文件。
 - 完整脚本在生成代码测试之前解析 Godot，并让数值探针与模板探针使用同一引擎；CI 缺失 Godot 或尝试跳过时失败。Windows/Linux 编辑器验证均等待 `--import` 完成，不在资源导入完成前退出。
 - `.github/workflows/ci.yml` 使用只读仓库权限，在 Windows 与 Linux 安装固定 Godot .NET，并执行同一完整测试链；同一引用的新任务会取消旧任务，单个 job 最长运行 30 分钟。
-- `fwc/Directory.Build.props` 统一 core、Kit、tool 与测试工程的 target framework，并把 C# 警告视为错误；`fwc/csharp/Directory.Build.props` 只负责向生成器和验证器导入该事实源。
-- C# snapshot 冻结 `Fw.Rt.*` 的公开类型、继承关系、构造、字段、属性访问器、事件、方法和运算符；Godot snapshot 自动扫描 `fwc/scripts/fw` 下全部 `class_name`，冻结直接基类、方法签名与默认值、signal、属性和常量值。
-- `fwc/tests/runtime_test.gd` 覆盖 binding 所有权、pool 状态互斥、ViewStore 缓存、UI wrapper/form logic、失效 UI stack、GDScript system 与 mode 回滚；`fwc/tools/verify_runtime.gd` 覆盖 event/FSM/system、asset 并发与 provider 生命周期、pool/log/audio/display/debug。普通 Godot `ERROR` 默认会让测试失败，仅逐条列出的故障注入可放行。
+- `fw/fwc/Directory.Build.props` 统一 core、Kit、tool 与测试工程的 target framework，并把 C# 警告视为错误；`fw/fwc/csharp/Directory.Build.props` 只负责向生成器和验证器导入该事实源。
+- C# snapshot 冻结 `Fw.Rt.*` 的公开类型、继承关系、构造、字段、属性访问器、事件、方法和运算符；Godot snapshot 自动扫描 `fw/fwc/scripts/fw` 下全部 `class_name`，冻结直接基类、方法签名与默认值、signal、属性和常量值。
+- `fw/fwc/tests/runtime_test.gd` 覆盖 binding 所有权、pool 状态互斥、ViewStore 缓存、UI wrapper/form logic、失效 UI stack、GDScript system 与 mode 回滚；`fw/fwc/tools/verify_runtime.gd` 覆盖 event/FSM/system、asset 并发与 provider 生命周期、pool/log/audio/display/debug。普通 Godot `ERROR` 默认会让测试失败，仅逐条列出的故障注入可放行。
 
 ## 治理
-- FWC 的 `docs/rule.md`、`docs/spec.md`、`docs/use.md` 是框架规范源；宿主安装后位于 `fwc/docs/`。
+- FWC 的 `docs/rule.md`、`docs/spec.md`、`docs/use.md` 是框架规范源；宿主安装后位于 `fw/fwc/docs/`。
 - 默认模板中的 `docs/fw/` 是上述文档的派生产物，不作为反向维护源。
 - 通用 `fw-code` 技能源唯一位于独立 FWS 的 `skills/fw-code/`；FWC 与默认模板不再分发旧 `fw` 或另一份 `fw-code` 技能。FWC 的代码和规范不依赖 FWS 才能使用。
 - `hooks/pre-commit` 只做 FWC 文档源到默认模板的同步；若更新派生文件会中止提交，要求审阅并重新暂存。

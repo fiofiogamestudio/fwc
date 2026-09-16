@@ -20,9 +20,10 @@ static class GdscriptTests
                 Craft.Run(root, FwConfig.Load(root), ["fw-new"], options);
                 var config = FwConfig.Load(root);
                 Equal("gdscript", config.Runtime.Game, "explicit game runtime");
-                True(!Directory.Exists(Path.Combine(root, "csharp")), "no game C# directory");
+                True(!Directory.Exists(Path.Combine(root, "src/csharp")), "no game C# directory");
                 True(!File.Exists(Path.Combine(root, "GdProbe.csproj")), "no game C# project");
-                True(!Directory.Exists(Path.Combine(root, "schema/bridge")), "no unused bridge schema");
+                True(!File.Exists(Path.Combine(root, "GdProbe.sln")), "no unused C# solution");
+                True(!Directory.Exists(Path.Combine(root, "src/schema/bridge")), "no unused bridge schema");
                 True(!File.Exists(Path.Combine(config.GodotFwDir(root), "fw/rt/_csharp.gd")), "no C# runtime adapter projection");
                 True(File.Exists(Path.Combine(config.GodotFwDir(root), "fw/rt/system/_app_root.gd")), "shared app runtime projected");
                 True(File.ReadAllText(Path.Combine(root, "export_presets.cfg")).Contains(relative + "/*", StringComparison.Ordinal), "export excludes installed framework source");

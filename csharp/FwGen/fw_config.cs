@@ -15,6 +15,7 @@ sealed class FwConfig
             ["data"] = new(StringComparer.Ordinal) { "config" },
             ["pack"] = new(StringComparer.Ordinal) { "config" },
             ["script"] = new(StringComparer.Ordinal) { "gdscript", "csharp" },
+            ["layout"] = new(StringComparer.Ordinal) { "scenes", "prefabs", "tools", "tests" },
             ["dotnet"] = new(StringComparer.Ordinal) { "game", "host", "fwgen" },
             ["use"] = new(StringComparer.Ordinal) { "game", "host", "game_net_adapter", "host_net_adapter" },
         };
@@ -111,7 +112,7 @@ sealed class FwConfig
 
     public string GeneratorProjectPath(string root)
     {
-        return PathValue(root, "dotnet", "fwgen", "fwc/csharp/FwGen/FwGen.csproj");
+        return PathValue(root, "dotnet", "fwgen", FrameworkPaths.Default + "/csharp/FwGen/FwGen.csproj");
     }
 
     public bool HasHostProject()
@@ -182,6 +183,25 @@ sealed class FwConfig
     public string ConfigPackDir(string root)
     {
         return PathValue(root, "pack", "config", "pack/config");
+    }
+
+    public string ScenesDir(string root) => PathValue(root, "layout", "scenes", "scenes");
+    public string PrefabsDir(string root) => PathValue(root, "layout", "prefabs", "prefabs");
+    public string ToolsDir(string root) => PathValue(root, "layout", "tools", "tools");
+    public string TestsDir(string root) => PathValue(root, "layout", "tests", "tests");
+
+    private void ValidateLayout(string root)
+    {
+        foreach (var key in new[] { "scenes", "prefabs", "tools", "tests" })
+        {
+            if (!HasValue("layout", key)) continue;
+            var value = Value("layout", key, "").Replace('\\', '/');
+            if (string.IsNullOrWhiteSpace(value) || Path.IsPathRooted(value)
+                || value.Contains(':') || value.Split('/').Any(part => part is "" or "." or ".."))
+                throw new InvalidOperationException($"fw.toml [layout].{key} must be a project-relative directory without traversal");
+            _sections["layout"][key] = value;
+            _ = PathValue(root, "layout", key, key);
+        }
     }
 
     public string CoreSystemsCsPath(string root)
@@ -327,6 +347,7 @@ sealed class FwConfig
         config.ValidateKitList(path, "host");
         config.ValidateNetAdapter(path, "game");
         config.ValidateNetAdapter(path, "host");
+        config.ValidateLayout(root);
         _ = config.Runtime;
         return config;
     }

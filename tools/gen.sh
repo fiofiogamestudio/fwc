@@ -5,7 +5,7 @@ COMMAND="${1:?missing fwgen command}"
 shift
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="${SCRIPT_DIR}/../.."
+PROJECT_ROOT=""
 GENERATOR_PROJECT=""
 EXTRA_ARGS=()
 
@@ -71,13 +71,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd)"
+source "$SCRIPT_DIR/project.sh"
+PROJECT_ROOT="$(fw_project_root "$PROJECT_ROOT" "$(cd "$SCRIPT_DIR/.." && pwd)")"
 if [[ -z "${GENERATOR_PROJECT}" ]]; then
   CONFIGURED_GENERATOR_PROJECT="$(get_fw_toml_value "${PROJECT_ROOT}" "dotnet" "fwgen" || true)"
   if [[ -n "${CONFIGURED_GENERATOR_PROJECT}" ]]; then
     GENERATOR_PROJECT="${PROJECT_ROOT}/${CONFIGURED_GENERATOR_PROJECT}"
   else
-    GENERATOR_PROJECT="${PROJECT_ROOT}/fwc/csharp/FwGen/FwGen.csproj"
+    GENERATOR_PROJECT="${PROJECT_ROOT}/fw/fwc/csharp/FwGen/FwGen.csproj"
   fi
 fi
 

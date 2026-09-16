@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="${SCRIPT_DIR}/../.."
+PROJECT_ROOT=""
 CSHARP_PROJECT=""
 GENERATOR_PROJECT=""
 CONFIGURATION="Debug"
@@ -93,7 +93,8 @@ if [[ ! "$GODOT_IMPORT_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]] || (( GODOT_IMPORT_T
   exit 1
 fi
 
-PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd)"
+source "$SCRIPT_DIR/project.sh"
+PROJECT_ROOT="$(fw_project_root "$PROJECT_ROOT" "$(cd "$SCRIPT_DIR/.." && pwd)")"
 EXPLICIT_CSHARP_PROJECT="$CSHARP_PROJECT"
 if [[ -z "${CSHARP_PROJECT}" ]]; then
   CONFIGURED_CSHARP_PROJECT="$(get_fw_toml_value "${PROJECT_ROOT}" "dotnet" "game" || true)"
@@ -109,7 +110,7 @@ if [[ -z "${GENERATOR_PROJECT}" ]]; then
   if [[ -n "${CONFIGURED_GENERATOR_PROJECT}" ]]; then
     GENERATOR_PROJECT="${PROJECT_ROOT}/${CONFIGURED_GENERATOR_PROJECT}"
   else
-    GENERATOR_PROJECT="${PROJECT_ROOT}/fwc/csharp/FwGen/FwGen.csproj"
+    GENERATOR_PROJECT="${PROJECT_ROOT}/fw/fwc/csharp/FwGen/FwGen.csproj"
   fi
 fi
 

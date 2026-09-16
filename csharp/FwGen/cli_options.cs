@@ -3,6 +3,7 @@ sealed class CliOptions
     public string Root { get; private set; } = Directory.GetCurrentDirectory();
     public string Name { get; private set; } = "";
     public string FrameworkPath { get; private set; } = FrameworkPaths.Default;
+    public bool FrameworkPathSpecified { get; private set; }
     public string GameRuntime { get; private set; } = "";
     public bool Force { get; private set; }
     public List<string> Command { get; } = [];
@@ -23,6 +24,7 @@ sealed class CliOptions
                     break;
                 case "--framework-path":
                     options.FrameworkPath = FrameworkPaths.ValidateRelative(RequireValue(args, ref i));
+                    options.FrameworkPathSpecified = true;
                     break;
                 case "--runtime":
                     options.GameRuntime = RequireValue(args, ref i);

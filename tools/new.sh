@@ -4,7 +4,8 @@ set -euo pipefail
 NAME=""
 PROJECT_ROOT=""
 GENERATOR_PROJECT=""
-FRAMEWORK_PATH="fwc"
+FRAMEWORK_PATH="fw/fwc"
+FRAMEWORK_PATH_SET=0
 RUNTIME=""
 FORCE=0
 
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --framework-path)
       FRAMEWORK_PATH="$2"
+      FRAMEWORK_PATH_SET=1
       shift 2
       ;;
     --runtime)
@@ -60,13 +62,11 @@ for part in "${path_parts[@]}"; do
   fi
 done
 
-if [[ -z "$PROJECT_ROOT" ]]; then
-  PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-fi
-PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd)"
+source "$SCRIPT_DIR/project.sh"
+PROJECT_ROOT="$(fw_project_root "$PROJECT_ROOT" "$(cd "$SCRIPT_DIR/.." && pwd)" "$FRAMEWORK_PATH")"
 
 if [[ -z "$GENERATOR_PROJECT" ]]; then
-  GENERATOR_PROJECT="$PROJECT_ROOT/$FRAMEWORK_PATH/csharp/FwGen/FwGen.csproj"
+  GENERATOR_PROJECT="$SCRIPT_DIR/../csharp/FwGen/FwGen.csproj"
 fi
 
 pushd "$PROJECT_ROOT" >/dev/null
@@ -77,8 +77,8 @@ ARGS=(
   --root "$PROJECT_ROOT"
   craft
   fw-new
-  --framework-path "$FRAMEWORK_PATH"
 )
+if [[ "$FRAMEWORK_PATH_SET" -eq 1 ]]; then ARGS+=(--framework-path "$FRAMEWORK_PATH"); fi
 if [[ -n "$NAME" ]]; then
   ARGS+=(--name "$NAME")
 fi

@@ -82,7 +82,7 @@ function Invoke-Gen([string[]]$Arguments, [string]$Label) {
 }
 
 function Snapshot-Generated {
-    $Files = foreach ($Directory in @('scripts/_gen', 'scripts/_fw', 'pack/config')) {
+    $Files = foreach ($Directory in @('src/scripts/_gen', 'src/scripts/_fw', 'assets/config')) {
         $Path = Join-Path $Fixture $Directory
         if (Test-Path -LiteralPath $Path) {
             foreach ($File in Get-ChildItem -LiteralPath $Path -File -Recurse) {
@@ -99,10 +99,10 @@ try {
     if ($Version.Trim() -notmatch '^4\.6\.2\.' -or $Version -match '(?i)mono') {
         throw "Expected standard Godot 4.6.2; got $Version"
     }
-    Copy-SourceTree $FwRoot (Join-Path $Fixture 'fwc')
-    Write-Text (Join-Path $Fixture 'fwc/.gdignore') "# Development framework sources are not Godot resources.`n"
+    Copy-SourceTree $FwRoot (Join-Path $Fixture 'fw/fwc')
+    Write-Text (Join-Path $Fixture 'fw/fwc/.gdignore') "# Development framework sources are not Godot resources.`n"
     Invoke-Gen @('craft', 'fw-new', '--name', $ProjectName, '--runtime', 'gdscript') 'new'
-    $CsvPath = Join-Path $Fixture 'data/config/game.csv.txt'
+    $CsvPath = Join-Path $Fixture 'src/config/game.csv.txt'
     Write-Text $CsvPath "key,title,increment_amount`ndefault,$ProjectName,3`n"
     Invoke-Gen @('config_pack') 'pack-three'
     $Before = Snapshot-Generated
@@ -112,12 +112,12 @@ try {
     $Report.idempotence = 'passed'
     # Separate source and pack values to make the actual read branch observable.
     Write-Text $CsvPath "key,title,increment_amount`ndefault,$ProjectName,7`n"
-    [IO.Directory]::CreateDirectory((Join-Path $Fixture 'tests')) | Out-Null
-    Copy-Item -LiteralPath (Join-Path $FwRoot 'tests/gdscript_runtime.gd') -Destination (Join-Path $Fixture 'tests/gdscript_runtime.gd') -Force
-    Copy-Item -LiteralPath (Join-Path $FwRoot 'tests/gdscript_runtime.gd.uid') -Destination (Join-Path $Fixture 'tests/gdscript_runtime.gd.uid') -Force
+    [IO.Directory]::CreateDirectory((Join-Path $Fixture 'src/tests')) | Out-Null
+    Write-Text (Join-Path $Fixture 'src/tests/gdscript_runtime.gd') ([IO.File]::ReadAllText((Join-Path $FwRoot 'tests/gdscript_runtime.gd')).Replace('res://scripts/', 'res://src/scripts/'))
+    Copy-Item -LiteralPath (Join-Path $FwRoot 'tests/gdscript_runtime.gd.uid') -Destination (Join-Path $Fixture 'src/tests/gdscript_runtime.gd.uid') -Force
     Invoke-Checked $GodotBin @('--headless', '--path', $Fixture, '--editor', '--import') 'editor-import' | Out-Null
     Invoke-Gen @('check') 'check-after-import'
-    $Probe = Invoke-Checked $GodotBin @('--headless', '--path', $Fixture, '--script', 'res://tests/gdscript_runtime.gd') 'runtime-probe' 30
+    $Probe = Invoke-Checked $GodotBin @('--headless', '--path', $Fixture, '--script', 'res://src/tests/gdscript_runtime.gd') 'runtime-probe' 30
     if ($Probe -notmatch 'GDSCRIPT_RUNTIME_OK' -or $Probe -notmatch 'GDSCRIPT_FEATURE editor=true active_amount=7 packed_amount=3') {
         throw 'Probe did not report its successful assertions and actual editor configuration branch.'
     }
@@ -127,10 +127,10 @@ try {
         $Presets = Join-Path $Fixture 'export_presets.cfg'
         $Text = [IO.File]::ReadAllText($Presets).Replace('custom_template/release=""', 'custom_template/release="' + $WebTemplate.Replace('\', '/') + '"')
         Write-Text $Presets $Text
-        [IO.Directory]::CreateDirectory((Join-Path $Fixture 'dist/web')) | Out-Null
-        Invoke-Checked $GodotBin @('--headless', '--path', $Fixture, '--export-release', 'Web', 'dist/web/index.html') 'web-export' 120 | Out-Null
+        [IO.Directory]::CreateDirectory((Join-Path $Fixture 'output/web')) | Out-Null
+        Invoke-Checked $GodotBin @('--headless', '--path', $Fixture, '--export-release', 'Web', 'output/web/index.html') 'web-export' 120 | Out-Null
         $Artifacts = foreach ($Extension in @('html', 'js', 'wasm', 'pck')) {
-            $Path = Join-Path $Fixture "dist/web/index.$Extension"
+            $Path = Join-Path $Fixture "output/web/index.$Extension"
             if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-Item -LiteralPath $Path).Length -eq 0) { throw "Missing Web output: $Path" }
             [ordered]@{ path = $Path; bytes = (Get-Item -LiteralPath $Path).Length; sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
         }

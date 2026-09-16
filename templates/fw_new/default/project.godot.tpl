@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="__PROJECT_NAME_PASCAL__"
-run/main_scene="res://scenes/app/main.tscn"
+run/main_scene="res://assets/scenes/app/main.tscn"
 config/features=PackedStringArray("4.6", "C#")
 
 [dotnet]

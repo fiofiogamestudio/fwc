@@ -1,16 +1,6 @@
 extends SceneTree
 
-const FAssetScript = preload("res://scripts/_fw/fw/rt/_asset.gd")
-const FAudioScript = preload("res://scripts/_fw/fw/vu/audio/_audio.gd")
-const FDisplayScript = preload("res://scripts/_fw/fw/rt/display/_display.gd")
-const FDebugScript = preload("res://scripts/_fw/fw/rt/debug/_debug.gd")
-const FEventBusScript = preload("res://scripts/_fw/fw/rt/event/_event_bus.gd")
-const FLogScript = preload("res://scripts/_fw/fw/rt/log/_log.gd")
-const FLocalizationScript = preload("res://scripts/_fw/fw/rt/localization/_localization.gd")
-const FLocalizationCatalogScript = preload("res://scripts/_fw/fw/rt/localization/_localization_catalog.gd")
-const FPoolScript = preload("res://scripts/_fw/fw/rt/pool/_pool.gd")
-const FStateMachineScript = preload("res://scripts/_fw/fw/rt/state/_state_machine.gd")
-const SystemManagerScript = preload("res://scripts/_fw/fw/rt/system/_system_manager.gd")
+## Resolve the imported projection by its public classes, not an installation path.
 
 var _trace: Array[String] = []
 
@@ -131,7 +121,7 @@ func _write_success_marker() -> bool:
 
 func _verify_event_bus() -> String:
 	_trace.clear()
-	var bus = FEventBusScript.new()
+	var bus = FEventBus.new()
 	bus.on(&"value", Callable(self, "_record_low_event"), 0)
 	bus.once(&"value", Callable(self, "_record_high_event"), 10)
 	if bus.emit_event(&"value", 7) != 2 or bus.emit_event(&"value", 8) != 1:
@@ -142,7 +132,7 @@ func _verify_event_bus() -> String:
 
 
 func _verify_localization() -> String:
-	var catalog = FLocalizationCatalogScript.new().setup("verify")
+	var catalog = FLocalizationCatalog.new().setup("verify")
 	var issues: Array[String] = catalog.load_catalog({
 		"schema_version": 1,
 		"messages": {
@@ -155,7 +145,7 @@ func _verify_localization() -> String:
 	})
 	if not issues.is_empty():
 		return "FLocalizationCatalog validation failed: %s" % issues
-	var localization = FLocalizationScript.new()
+	var localization = FLocalization.new()
 	if not localization.setup("zh-CN", ["zh-CN", "en"], "en", {"en": ["zh-CN"]}):
 		return "FLocalization setup failed."
 	if not localization.register_provider(&"verify", catalog):
@@ -180,7 +170,7 @@ func _verify_localization() -> String:
 
 func _verify_state_machine() -> String:
 	_trace.clear()
-	var machine = FStateMachineScript.new()
+	var machine = FStateMachine.new()
 	machine.setup(_trace)
 	machine.register_state(
 		&"idle",
@@ -211,7 +201,7 @@ func _verify_state_machine() -> String:
 	var expected := "enter:idle:start,tick:idle,exit:idle,transition:idle:run,enter:run:go,exit:run"
 	if ",".join(_trace) != expected:
 		return "FStateMachine lifecycle order is incorrect: %s" % _trace
-	var stop_machine = FStateMachineScript.new()
+	var stop_machine = FStateMachine.new()
 	stop_machine.setup([])
 	stop_machine.register_state(
 		&"idle",
@@ -231,14 +221,14 @@ func _verify_state_machine() -> String:
 
 func _verify_system_manager() -> String:
 	_trace.clear()
-	var parent = SystemManagerScript.new()
+	var parent = SystemManager.new()
 	var root_context := TestContext.new("root", _trace)
 	if not parent.add_system(&"root", TestSystem.new(), root_context, &"app"):
 		return "SystemManager could not add a parent system."
 	if not parent.init_all():
 		return "SystemManager could not initialize parent systems."
 
-	var child = SystemManagerScript.new(parent)
+	var child = SystemManager.new(parent)
 	child.set_phase_order([&"input", &"present"])
 	var input_context := TestContext.new("input", _trace)
 	var present_context := TestContext.new("present", _trace)
@@ -265,8 +255,8 @@ func _verify_system_manager() -> String:
 
 
 func _verify_asset() -> String:
-	var asset = FAssetScript.new()
-	var path := "res://scripts/_fw/fw/rt/_asset.gd"
+	var asset = FAsset.new()
+	var path: String = asset.get_script().resource_path
 	if not asset.exists(path):
 		return "FAsset did not find a framework script resource."
 	var first := asset.load(path, Script)
@@ -276,7 +266,7 @@ func _verify_asset() -> String:
 	if int(asset.stats().get("cached_count", 0)) != 1:
 		return "FAsset reported incorrect cache statistics."
 	asset.unload()
-	var handle = asset.acquire("res:scripts/_fw/fw/rt/_asset.gd", Script)
+	var handle = asset.acquire(path.replace("res://", "res:"), Script)
 	if handle == null or handle.asset == null:
 		return "FAsset could not acquire a normalized res: key."
 	if int(asset.stats().references.get(path, 0)) != 1:
@@ -356,7 +346,7 @@ func _verify_pool() -> String:
 	template.free()
 	var host := Node.new()
 	root.add_child(host)
-	var pool = FPoolScript.new()
+	var pool = FPool.new()
 	pool.setup(host)
 	if not pool.register_prefab("node", scene, 3, 1):
 		return "FPool could not register a prefab."
@@ -388,10 +378,10 @@ func _verify_pool() -> String:
 
 
 func _verify_log() -> String:
-	var log = FLogScript.new()
+	var log = FLog.new()
 	log.output_enabled = false
 	log.history_limit = 2
-	log.minimum_level = FLogScript.Level.INFO
+	log.minimum_level = FLog.Level.INFO
 	if not log.debug(&"test", "hidden").is_empty():
 		return "FLog ignored its minimum level."
 	log.info(&"test", "one")
@@ -406,7 +396,7 @@ func _verify_log() -> String:
 func _verify_audio_and_display() -> String:
 	var host := Node.new()
 	root.add_child(host)
-	var audio = FAudioScript.new()
+	var audio = FAudio.new()
 	audio.setup(host)
 	var stream := AudioStreamWAV.new()
 	if not audio.register_sfx(&"test", stream):
@@ -421,7 +411,7 @@ func _verify_audio_and_display() -> String:
 	audio.clear()
 	host.queue_free()
 
-	var display = FDisplayScript.new()
+	var display = FDisplay.new()
 	display.setup(
 		root as Window,
 		[Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(1280, 720)]
@@ -450,7 +440,7 @@ func _verify_audio_and_display() -> String:
 
 
 func _verify_debug() -> String:
-	var runtime = FDebugScript.new()
+	var runtime = FDebug.new()
 	runtime.setup(false, true)
 	if runtime.is_enabled() or not runtime.toggle() or not runtime.is_enabled():
 		return "FDebug toggle state is incorrect."

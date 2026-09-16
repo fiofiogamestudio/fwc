@@ -1,6 +1,6 @@
 param(
     [switch]$SkipGodot,
-    [string]$FrameworkPath = "fwc"
+    [string]$FrameworkPath = "fw/fwc"
 )
 
 $ErrorActionPreference = "Stop"
@@ -243,22 +243,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'The Godot tooling boundary must be part of the component commit.' }
     $Generator = Join-Path $FwRoot "csharp\FwGen\FwGen.csproj"
     & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $FwRoot 'tools/new.ps1') -ProjectRoot $TestRoot -Name fw_audit -FrameworkPath $FrameworkPath -GeneratorProject $Generator
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($LASTEXITCODE -ne 0) { throw 'Template creation failed.' }
+    & (Join-Path $TestRoot 'start.bat') -Action check
+    if ($LASTEXITCODE -ne 0) { throw 'The root start.bat check entrypoint failed.' }
     if (Test-Path -LiteralPath (Join-Path $TestRoot ".codex\skills")) {
         throw "The default FWC template must not install agent skills; FWS is optional and separate."
     }
     $HostProject = Join-Path $TestRoot "host_audit.csproj"
     [IO.File]::WriteAllText(
         $HostProject,
-        "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>`n  </PropertyGroup>`n  <Import Project=`"csharp/_gen/_fw_host.props`" />`n</Project>`n",
+        "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>`n  </PropertyGroup>`n  <Import Project=`"src/csharp/_gen/_fw_host.props`" />`n</Project>`n",
         [Text.UTF8Encoding]::new($false)
     )
     & dotnet run --project $Generator -c Release -- --root $TestRoot check
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $GeneratedBefore = Get-TreeSnapshot -Root $TestRoot -RelativeRoots @(
-        "scripts\_gen",
-        "scripts\_fw",
-        "csharp\_gen",
+        "src\scripts\_gen",
+        "src\scripts\_fw",
+        "src\csharp\_gen",
         "$FrameworkPath/scripts/.gdignore"
     )
     foreach ($Command in @("sync", "system", "bridge", "config")) {
@@ -266,22 +268,22 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     $GeneratedAfter = Get-TreeSnapshot -Root $TestRoot -RelativeRoots @(
-        "scripts\_gen",
-        "scripts\_fw",
-        "csharp\_gen",
+        "src\scripts\_gen",
+        "src\scripts\_fw",
+        "src\csharp\_gen",
         "$FrameworkPath/scripts/.gdignore"
     )
     if ($GeneratedBefore -ne $GeneratedAfter) {
         throw "repeated generation is not deterministic."
     }
-    Add-Content -LiteralPath (Join-Path $TestRoot "csharp\_gen\_core_systems.cs") -Value "// tampered"
+    Add-Content -LiteralPath (Join-Path $TestRoot "src\csharp\_gen\_core_systems.cs") -Value "// tampered"
     & dotnet run --project $Generator -c Release -- --root $TestRoot check
     if ($LASTEXITCODE -eq 0) { throw "fw check accepted a modified generated file." }
     & dotnet run --project $Generator -c Release -- --root $TestRoot system
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & dotnet run --project $Generator -c Release -- --root $TestRoot check
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    Add-Content -LiteralPath (Join-Path $TestRoot "scripts\_fw\fw\rt\system\_app_root.gd") -Value "# tampered"
+    Add-Content -LiteralPath (Join-Path $TestRoot "src\scripts\_fw\fw\rt\system\_app_root.gd") -Value "# tampered"
     & dotnet run --project $Generator -c Release -- --root $TestRoot check
     if ($LASTEXITCODE -eq 0) { throw "fw check accepted a modified kit projection." }
     & dotnet run --project $Generator -c Release -- --root $TestRoot sync
@@ -290,14 +292,16 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & dotnet run --project $Generator -c Release -- --root $TestRoot config_pack
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $PackBefore = Get-TreeSnapshot -Root $TestRoot -RelativeRoots @("pack\config")
+    $PackBefore = Get-TreeSnapshot -Root $TestRoot -RelativeRoots @("assets\config")
     & dotnet run --project $Generator -c Release -- --root $TestRoot config_pack
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $PackAfter = Get-TreeSnapshot -Root $TestRoot -RelativeRoots @("pack\config")
+    $PackAfter = Get-TreeSnapshot -Root $TestRoot -RelativeRoots @("assets\config")
     if ($PackBefore -ne $PackAfter) {
         throw "repeated config packing is not deterministic."
     }
-    & dotnet build (Join-Path $TestRoot "fw_audit.csproj") -c Release
+    & dotnet build (Join-Path $TestRoot "fw_audit.sln") -c ExportRelease
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & dotnet build (Join-Path $TestRoot "fw_audit.sln") -c Release
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & dotnet build $HostProject -c Release
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -323,43 +327,43 @@ try {
             if (-not (Test-Path -LiteralPath $ClassCache)) {
                 throw "Godot headless check did not create the script class cache."
             }
-            $ProbeDir = Join-Path $TestRoot "scripts\_fw_probe"
+            $ProbeDir = Join-Path $TestRoot "src\scripts\_fw_probe"
             New-Item -ItemType Directory -Path $ProbeDir -Force | Out-Null
             $RuntimeProbe = Join-Path $ProbeDir "_runtime_test.gd"
             $ServicesProbe = Join-Path $ProbeDir "_verify_runtime.gd"
             $Utf8NoBom = [Text.UTF8Encoding]::new($false)
+            $GMTestDir = Join-Path $TestRoot 'src/tests'
+            New-Item -ItemType Directory -Path $GMTestDir -Force | Out-Null
+            foreach ($Name in @('gm_runtime.gd', 'gm_runtime.gd.uid', 'gm_service_test.gd', 'gm_service_test.gd.uid')) {
+                [IO.File]::WriteAllText((Join-Path $GMTestDir $Name), [IO.File]::ReadAllText((Join-Path $FwLink "tests/$Name")).Replace("res://scripts/", "res://src/scripts/").Replace("res://tests/", "res://src/tests/"), $Utf8NoBom)
+            }
             [IO.File]::WriteAllText(
                 $RuntimeProbe,
                 [IO.File]::ReadAllText((Join-Path $FwLink "tests\runtime_test.gd"), [Text.Encoding]::UTF8).Replace(
                     "res://fw/scripts/fw",
-                    "res://scripts/_fw/fw"
-                ).Replace("res://fw/tests/", "res://$FrameworkPath/tests/"),
+                    "res://src/scripts/_fw/fw"
+                ).Replace("res://fw/tests/gm_service_test.gd", "res://src/tests/gm_service_test.gd").Replace("res://fw/tests/", "res://$FrameworkPath/tests/"),
                 $Utf8NoBom
             )
             [IO.File]::WriteAllText(
                 $ServicesProbe,
                 [IO.File]::ReadAllText((Join-Path $FwLink "tools\verify_runtime.gd"), [Text.Encoding]::UTF8).Replace(
                     "res://fw/scripts/fw",
-                    "res://scripts/_fw/fw"
-                ).Replace("res:fw/scripts/fw", "res:scripts/_fw/fw"),
+                    "res://src/scripts/_fw/fw"
+                ).Replace("res:fw/scripts/fw", "res:src/scripts/_fw/fw"),
                 $Utf8NoBom
             )
             $RuntimeLog = Join-Path $TestRoot "godot_runtime.log"
             Invoke-Godot `
                 -Executable $Godot `
-                -Arguments @("--headless", "--path", $TestRoot, "--log-file", $RuntimeLog, "--script", "res://scripts/_fw_probe/_runtime_test.gd") `
+                -Arguments @("--headless", "--path", $TestRoot, "--log-file", $RuntimeLog, "--script", "res://src/scripts/_fw_probe/_runtime_test.gd") `
                 -Label "Godot runtime check" `
                 -TimeoutSeconds $GodotRunTimeoutSeconds
             Assert-GodotLog -Path $RuntimeLog -Label "Godot runtime check" -AllowFaultInjection
-            $GMTestDir = Join-Path $TestRoot 'tests'
-            New-Item -ItemType Directory -Path $GMTestDir -Force | Out-Null
-            foreach ($Name in @('gm_runtime.gd', 'gm_runtime.gd.uid', 'gm_service_test.gd', 'gm_service_test.gd.uid')) {
-                Copy-Item -LiteralPath (Join-Path $FwLink "tests/$Name") -Destination (Join-Path $GMTestDir $Name)
-            }
             $GMLog = Join-Path $TestRoot 'godot_gm.log'
             Invoke-Godot `
                 -Executable $Godot `
-                -Arguments @('--headless', '--path', $TestRoot, '--log-file', $GMLog, '--script', 'res://tests/gm_runtime.gd') `
+                -Arguments @('--headless', '--path', $TestRoot, '--log-file', $GMLog, '--script', 'res://src/tests/gm_runtime.gd') `
                 -Label 'Godot GM interaction check' `
                 -TimeoutSeconds $GodotRunTimeoutSeconds
             Assert-GodotLog -Path $GMLog -Label 'Godot GM interaction check'
@@ -369,7 +373,7 @@ try {
             $ServicesLog = Join-Path $TestRoot "godot_services.log"
             Invoke-Godot `
                 -Executable $Godot `
-                -Arguments @("--headless", "--path", $TestRoot, "--log-file", $ServicesLog, "--script", "res://scripts/_fw_probe/_verify_runtime.gd") `
+                -Arguments @("--headless", "--path", $TestRoot, "--log-file", $ServicesLog, "--script", "res://src/scripts/_fw_probe/_verify_runtime.gd") `
                 -Label "Godot services check" `
                 -TimeoutSeconds $GodotRunTimeoutSeconds
             Assert-GodotLog -Path $ServicesLog -Label "Godot services check"

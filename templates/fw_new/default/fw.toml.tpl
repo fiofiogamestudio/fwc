@@ -5,23 +5,23 @@ name = "__PROJECT_NAME__"
 game = "csharp"
 
 [schema]
-system = "schema/systems.toml"
-bridge = "schema/bridge"
-config = "schema/config"
+system = "src/schema/systems.toml"
+bridge = "src/schema/bridge"
+config = "src/schema/config"
 
 [gen]
-gdscript = "scripts/_gen"
-csharp = "csharp/_gen"
+gdscript = "src/scripts/_gen"
+csharp = "src/csharp/_gen"
 
 [data]
-config = "data/config"
+config = "src/config"
 
 [pack]
-config = "pack/config"
+config = "assets/config"
 
 [script]
-gdscript = "scripts"
-csharp = "csharp"
+gdscript = "src/scripts"
+csharp = "src/csharp"
 
 [use]
 game = ["app", "anim", "net", "rec"]
@@ -30,3 +30,9 @@ host = ["anim", "net", "rec", "ai"]
 [dotnet]
 game = "__PROJECT_NAME__.csproj"
 fwgen = "__FW_PATH__/csharp/FwGen/FwGen.csproj"
+
+[layout]
+scenes = "assets/scenes"
+prefabs = "assets/prefabs"
+tools = "src/tools"
+tests = "src/tests"

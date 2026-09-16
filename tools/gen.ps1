@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("sync", "system", "bridge", "config", "config_check", "config_pack", "check")]
+    [ValidateSet("sync", "system", "bridge", "config", "config_check", "config_pack", "check", "runtime", "layout")]
     [string]$Command,
 
     [string]$ProjectRoot = "",
@@ -46,16 +46,13 @@ function Get-FwTomlValue {
     return $null
 }
 
-$ResolvedProjectRoot = if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
-    (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-} else {
-    (Resolve-Path $ProjectRoot).Path
-}
+. (Join-Path $PSScriptRoot 'project.ps1')
+$ResolvedProjectRoot = Resolve-FwProjectRoot -RequestedRoot $ProjectRoot -FrameworkRoot (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 $ConfiguredGeneratorProject = Get-FwTomlValue -ProjectRoot $ResolvedProjectRoot -Section "dotnet" -Key "fwgen"
 $ResolvedGeneratorProject = if ([string]::IsNullOrWhiteSpace($GeneratorProject)) {
     if ([string]::IsNullOrWhiteSpace($ConfiguredGeneratorProject)) {
-        Join-Path $ResolvedProjectRoot "fwc\csharp\FwGen\FwGen.csproj"
+        Join-Path $ResolvedProjectRoot "fw/fwc/csharp/FwGen/FwGen.csproj"
     } else {
         Join-Path $ResolvedProjectRoot $ConfiguredGeneratorProject
     }

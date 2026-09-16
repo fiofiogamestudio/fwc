@@ -1,12 +1,12 @@
 # FWC Use
 
 ## 接入
-- 代码仓库是 `https://github.com/fiofiogamestudio/fwc.git`；在已有 Git 游戏工程中用 `git submodule add https://github.com/fiofiogamestudio/fwc.git fwc` 接入，也可由顶层 FW 初始化。
-- 新工程默认安装在 `fwc/`；`fw.toml`、`Fw.*`、生成协议与 `scripts/_fw/fw` 保持原合同，不随安装位置改名。
-- 前提：在工程内安装 FWC；默认脚本以组件父目录为工程根，嵌套安装需显式提供 `-ProjectRoot` / `--project-root`。
+- 代码仓库是 `https://github.com/fiofiogamestudio/fwc.git`；在已有 Git 游戏工程中用 `git submodule add https://github.com/fiofiogamestudio/fwc.git fw/fwc` 接入，也可由顶层 FW 初始化。
+- 新工程默认安装在 `fw/fwc/`；`fw/` 是普通组件容器。已有工程未显式传 `FrameworkPath` 时沿用 `[dotnet].fwgen` 指向的位置；旧目录不会自动迁移。
+- 前提：在工程内安装 FWC；脚本优先使用显式 `-ProjectRoot` / `--project-root`，否则从组件向上查找已有工程根。空工程按组件安装相对路径推导根，非默认安装初始化应显式传工程根和组件路径。
 - 空目录也可由默认模板创建最小 `project.godot`；已有文件默认不会覆盖。
-- 初始化：`powershell -ExecutionPolicy Bypass -File fwc/tools/new.ps1 -ProjectRoot . -Name MyGame`。
-- Linux/macOS：`bash fwc/tools/new.sh --project-root . --name MyGame`。
+- 初始化：`powershell -ExecutionPolicy Bypass -File fw/fwc/tools/new.ps1 -ProjectRoot . -Name MyGame`。
+- Linux/macOS：`bash fw/fwc/tools/new.sh --project-root . --name MyGame`。
 - 默认创建 C# 客户端；纯 GDScript 使用 `new.ps1 -ProjectRoot . -Name MyGame -Runtime gdscript`，Unix 使用 `new.sh --project-root . --name MyGame --runtime gdscript`。需要标准 Godot 和开发机 .NET SDK，游戏运行不需要 .NET。
 - 新模板写入 `fw.toml [runtime].game = "csharp" / "gdscript"`；老工程未声明时保持 C#。再次 `new` 未传运行时会沿用已有配置，显式冲突会在写文件前拒绝，`--force` 也不执行语言迁移。
 - 非默认安装：`new.ps1 -ProjectRoot . -FrameworkPath "modules/code kit" -Name MyGame`；Unix 对应 `--framework-path "modules/code kit"`。先把 FWC 安装到该路径，脚本不会重复拉取框架。
@@ -19,19 +19,19 @@
 
 ## GDScript 与 Web
 - 首批 GD 客户端只启用 `[use].game = ["app"]`，`host = []`。其他 Kit 与 C# host 暂不支持；不要删除检查或把 C# 代码复制进纯 GD 模板绕过限制。
-- 玩法在 GD system/规则对象中维护状态；UI 调用 context 意图入口。当前示例按钮的增量来自 `data/config/game.csv.txt` 的 `increment_amount`（`1..1000`），标题也由该配置读取。
+- 玩法在 GD system/规则对象中维护状态；UI 调用 context 意图入口。当前示例按钮的增量来自 `src/config/game.csv.txt` 的 `increment_amount`（`1..1000`），标题也由该配置读取。
 - 示例存档位于 `user://counter.cfg`，保存版本与计数；非法存档会报告错误并停止初始化。需要重置时删除本示例的该文件；浏览器可清除此站点的本地存储。存档是本设备数据，不承诺跨设备同步。
 - `build.ps1 -Release`（Unix `build.sh --release`）完成当前模式的生成、配置检查、打包及工程检查；纯 GD 不编译游戏 C#。它不自动执行浏览器验收。
-- 安装与标准 Godot 版本匹配的导出模板，先运行 Release 构建，再创建 `dist/web` 输出目录，然后执行 `godot --headless --path . --export-release Web dist/web/index.html`。若 PATH 的 `godot` 指向 .NET 版本，显式使用标准版可执行文件。
+- 安装与标准 Godot 版本匹配的导出模板，先运行 Release 构建，再创建 `output/web` 输出目录，然后执行 `godot --headless --path . --export-release Web output/web/index.html`。若 PATH 的 `godot` 指向 .NET 版本，显式使用标准版可执行文件。
 - 通过本地 HTTP 服务打开导出 HTML；检查配置标题和增量、按钮后计数、刷新恢复，并查看控制台错误。配置读取在编辑器使用源数据、导出后使用 `.bin`，必须验证真实导出包。
-- Web preset 使用 Compatibility、单线程且包含 `pack/config/*.bin`，排除 FWC 安装路径、其他组件源代码、工具和源配置。自定义 pack 路径或新增可动态加载的资源时，更新 `export_presets.cfg` 的过滤并检查实际包内容。
+- Web preset 使用 Compatibility、单线程且包含 `assets/config/*.bin`，排除 FWC 安装路径、其他组件源代码、工具和源配置。自定义 pack 路径或新增可动态加载的资源时，更新 `export_presets.cfg` 的过滤并检查实际包内容。
 - 浏览器持久化依赖站点存储权限与异步落盘；隐私模式或清理站点数据会影响恢复。微信、抖音小游戏平台需单独验证适配，这个 preset 只描述 Godot 浏览器 Web 导出。
 
 可重复的纯 GD 集成验收使用以下命令；路径替换为本机标准版 Godot 4.6.2 与对应的官方单线程 Web 模板：
 
 ```powershell
-dotnet build ./fwc/csharp/FwGen/FwGen.csproj -c Release
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fwc/tools/test-gdscript.ps1 -GodotBin "D:/Godot/Godot_v4.6.2-stable_win64_console.exe" -WebTemplate "D:/Godot/templates/web_nothreads_release.zip" -KeepFixture
+dotnet build ./fw/fwc/csharp/FwGen/FwGen.csproj -c Release
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fw/fwc/tools/test-gdscript.ps1 -GodotBin "D:/Godot/Godot_v4.6.2-stable_win64_console.exe" -WebTemplate "D:/Godot/templates/web_nothreads_release.zip" -KeepFixture
 ```
 
 `-GodotBin` 必须使用标准版 4.6.2，也可通过 `GODOT_GDSCRIPT_BIN` 环境变量设置。`-WebTemplate` 可省略以跳过 Web 导出；提供时必须是同版本的 `web_nothreads_release.zip`，不能使用会覆盖单线程 preset 的 `web_release.zip`。脚本复用最近构建的 Debug/Release 生成器，在临时工程验证生成幂等、编辑器导入、配置驱动玩法、真实 UI 点击与存档恢复，并输出 JSON 报告。`-KeepFixture` 保留工程、日志与导出包；未指定时成功后清理临时工程，失败时保留证据。
@@ -45,40 +45,44 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fwc/tools/test
 
 ## Kit
 - `app` 是 Godot 应用壳与通用服务，`anim` 是动作/Rig，`net` 是联机，`rec` 是帧归档，`ai` 是运行时决策，`lua` 是可选脚本沙箱。
-- 修改 `[use]` 或更新 fw commit 后先运行 `fwc/tools/sync.ps1`；Unix 使用 `bash fwc/tools/sync.sh`。
-- game C# 工程导入 `csharp/_gen/_fw_game.props`；声明 `[dotnet].host` 的纯 C# 工程导入 `_fw_host.props`。
-- `scripts/_fw`、C# 模式的两个 `_fw_*.props` 和框架脚本根的 `.gdignore` 都由 `sync` 管理，不手改。禁用 Kit 后再次同步会清理旧投影和引用。
-- `[use].game` 与 `[use].host` 均为必填；C# 必须导入对应 props，Godot 只使用 `res://scripts/_fw/fw`，框架不提供旧程序集或旧路径回退。
+- 修改 `[use]` 或更新 fw commit 后先运行 `fw/fwc/tools/sync.ps1`；Unix 使用 `bash fw/fwc/tools/sync.sh`。
+- game C# 工程导入 `src/csharp/_gen/_fw_game.props`；声明 `[dotnet].host` 的纯 C# 工程导入 `_fw_host.props`。
+- `src/scripts/_fw`、C# 模式的两个 `_fw_*.props` 和框架脚本根的 `.gdignore` 都由 `sync` 管理，不手改。禁用 Kit 后再次同步会清理旧投影和引用。
+- `[use].game` 与 `[use].host` 均为必填；C# 必须导入对应 props，Godot 只使用 `res://src/scripts/_fw/fw`，框架不提供旧程序集或旧路径回退。
 - 自己实现 `INetTransport` 时，在 `[use]` 为选中 `net` 的目标增加 `game_net_adapter = "none"` 或 `host_net_adapter = "none"`，再运行 `sync`。默认值 `"lite"` 保留已有项目行为；`"none"` 只删除默认 adapter 的引用，不自动创建替代 transport，也不影响另一个目标。
 
 ## 日常命令
-- 同步 Kit：`fwc/tools/sync.ps1`。
-- 生成 system：`fwc/tools/gen.ps1 system`。
-- 生成 bridge（仅 C# 模式）：`fwc/tools/gen.ps1 bridge`。
-- 生成 config：`fwc/tools/gen.ps1 config`。
-- 检查配置：`fwc/tools/gen.ps1 config_check`。
-- 打包配置：`fwc/tools/gen.ps1 config_pack`。
-- 检查工程：`fwc/tools/check.ps1`。
-- 完整构建：`fwc/tools/build.ps1`。
-- 完整测试：`fwc/tools/test.ps1`。
+- C# 工程根的 `<project>.sln` 与程序集同名并引用游戏 `.csproj`，导出前必须存在；缺失时可运行 `new` 恢复模板，已有文件不会默认覆盖。Godot 导出即使退出码为 0，也可能在日志中报告 .NET 发布错误；检查日志、托管发布依赖以及实际导出游戏启动，不能仅凭生成 exe/pck 或 `dotnet build` 成功判断交付成功。
+- Windows 双击根目录 `start.bat` 使用英文菜单；也可执行 `start.bat -Action check` 或 `-Action build`。菜单中的 Run / Editor 先生成、检查并打包当前配置，再启动 Godot。`.env` 只保存本机环境变量，不提交、不执行其中的表达式。
+- 仓库、Godot 与 FW 共用一个根。新模板源码/schema/配置源/工具/测试在 `src`，运行场景/prefab/素材/配置包在 `assets`，文档在 `docs`，已交付报告和整组交付物在 `output`；临时过程日志及构建结果留在 `.local`，组件在 `fw/<id>`。不要给整个 `src` 增加 `.gdignore`，Godot 需要导入运行脚本及 C# bridge。
+- 使用 `gen.ps1 layout` 获取所有路径的只读 JSON；宿主工具应消费该结果，避免另外维护 TOML 解析器。`[layout]` 四个路径只负责目录归属，角色命名、核心分层、禁止引用和运行时依赖检查仍然生效。
+- 同步 Kit：`fw/fwc/tools/sync.ps1`。
+- 生成 system：`fw/fwc/tools/gen.ps1 system`。
+- 生成 bridge（仅 C# 模式）：`fw/fwc/tools/gen.ps1 bridge`。
+- 生成 config：`fw/fwc/tools/gen.ps1 config`。
+- 检查配置：`fw/fwc/tools/gen.ps1 config_check`。
+- 打包配置：`fw/fwc/tools/gen.ps1 config_pack`。
+- 检查工程：`fw/fwc/tools/check.ps1`。
+- 完整构建：`fw/fwc/tools/build.ps1`。
+- 完整测试：`fw/fwc/tools/test.ps1`。
 - Unix 使用同名 `.sh` 脚本；Windows/Unix 默认 build 流程一致。
 - `sync / system / bridge / config / config_pack` 都按批次提交；命令中途失败时保留调用前的完整产物与 manifest，不需要手工修补 `_gen` 或 `_fw`。
-- `config_pack` 会删除已不再对应当前 config root 的旧 `.bin`，`pack/config` 不应存放手写文件。
+- `config_pack` 会删除已不再对应当前 config root 的旧 `.bin`，`assets/config` 不应存放手写文件。
 
 ## 修改 System
-1. 修改 `schema/systems.toml`。
+1. 修改 `src/schema/systems.toml`。
 2. Godot system 声明 phase、script、context 和 context refs。
 3. C# core system 声明 phase 和 type。
-4. 运行 `fwc/tools/gen.ps1 system`。
+4. 运行 `fw/fwc/tools/gen.ps1 system`。
 5. 不手改 `_godot_systems.gd` 或 `_core_systems.cs`。
 6. lifecycle 串行调用，不递归 Tick。Tick 内关闭后本帧不再推进剩余 system；Init 内关闭表示取消初始化，检查返回值/异常与 stopped 状态。不要在已经关闭的 runtime 上继续运行。
 
 ## 修改 Bridge
 本节仅适用于 C# 模式；纯 GD 模式不调用 bridge 生成器。
 
-1. 按语义修改 `schema/bridge/value.proto`、`intent.proto`、`view.proto`、`event.proto` 或 `packet.proto`。
-2. 只使用 `fwc/docs/spec.md` 声明的 proto3 子集。
-3. 运行 `fwc/tools/gen.ps1 bridge`。
+1. 按语义修改 `src/schema/bridge/value.proto`、`intent.proto`、`view.proto`、`event.proto` 或 `packet.proto`。
+2. 只使用 `fw/fwc/docs/spec.md` 声明的 proto3 子集。
+3. 运行 `fw/fwc/tools/gen.ps1 bridge`。
 4. 任意未知语法或重复字段都会阻止生成，先修 schema，不绕过 parser。
 5. 五个 proto 必须保留固定语义与共享 package；不要新建第六类 bridge proto。
 6. 宽数值 codec 升级后，重新生成并构建发送端与接收端；使用受影响标量的旧 packet 协议会被拒绝。迁移 C# `uint32` 到 `uint`、`double` 到 `double`、`uint64` 到 `ulong`；不要以强制降位转换掩盖编译错误。
@@ -87,8 +91,8 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fwc/tools/test
 9. `BridgeView / BridgeEvent` 的 Godot wrapper 保留完整名称以免遮蔽 `Bridge` 入口；若旧代码引用过 `Bridge.View.Bridge` 或 `Bridge.Event.Bridge`，升级后改为相应完整 wrapper 名称。
 
 ## 修改 Config
-1. 只改数据值：修改 `data/config/*.csv.txt` 或 `.json`，运行 `config_check`，发布前运行 `config_pack`。
-2. 改字段/schema 或切换 CSV/JSON 文件布局：同步 schema/data，再运行 `config`、`config_check`、`config_pack`。
+1. 只改数据值：修改 `src/config/*.csv.txt` 或 `.json`，运行 `config_check`，发布前运行 `config_pack`。
+2. 改字段/schema 或切换 CSV/JSON 文件布局：同步 `src/schema` 和 `src/config`，再运行 `config`、`config_check`、`config_pack`。
 3. 使用小数定点时在 schema 声明一次空 `message Fixed32 {}`，字段类型写 `Fixed32`；不要给 marker 添加字段。
 4. 宿主需要 FWE 等结构化编辑器时，在 `[gen]` 增加 `fwe = "tools/fwe/_gen"`；编辑器只消费生成的 `_config_schema.json`，不要再维护表头或字段类型副本。
 5. FWE 接入需要可选 source/model 适配器把该合同及 CSV/JSON 转成编辑域；仅设置 `[gen].fwe` 不会启动或安装编辑器。未接编辑器时，fw 的生成、检查、打包和运行链照常独立工作。
@@ -104,7 +108,7 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fwc/tools/test
 - 升级旧生成合同后必须重新运行 `config`、`config_check`、`config_pack` 并构建宿主。迁移 C# 的 `uint32: int -> uint`、`double: float -> double`、`Fixed32: float -> double` 与 `List<T> -> IReadOnlyList<T>` 调用点；Godot 不再修改配置返回值，64 位旧 pack 必须重打包。本次不是源码/数据完全兼容升级；Bridge 使用自己的生成入口，另按上节同步迁移，不能只生成 config。
 
 ## 程序化骨骼
-- 在宿主 schema/data 中维护一份整数 tick 程序动作轨道；C# Core 使用 `Fw.Rt.Animation.ProceduralActionSampler`，Godot 使用 `FProceduralPose.group_tracks/sample_track`。两端必须使用相同 easing、Y-X-Z 角约定、Quaternion slerp 与采样上限，不能各自重建曲线。
+- 在宿主 schema 和配置源中维护一份整数 tick 程序动作轨道；C# Core 使用 `Fw.Rt.Animation.ProceduralActionSampler`，Godot 使用 `FProceduralPose.group_tracks/sample_track`。两端必须使用相同 easing、Y-X-Z 角约定、Quaternion slerp 与采样上限，不能各自重建曲线。
 - 固定 tick 是规则事实；Godot 可以在相邻 tick 间做只读的子 tick 插值。快速旋转或位移需要调用 `RequiredSubsamples / required_subsamples`，用相同角度、距离和最大样本数覆盖一个 Core tick。
 - 刚体道具轨道应位于宿主定义的统一角色坐标系中，再把模型自己的攻击轴映射到该坐标系；例如宿主可约定 `GripPivot`、`-Z` 前向和以道具为 anchor 的局部部件盒。具体武器、命中盒和阶段字段仍由宿主 schema 定义。
 - 需要从动画库选择自然移动时，宿主先离线或启动时采样 `velocity / trajectory / pose / pose_velocity / phase / contacts` 候选，再把数据库和当前查询交给 `FMotionMatcher.match_motion`。关节速度应由相邻姿态采样计算并使用独立低权重，避免覆盖方向意图。宿主负责 AnimationPlayer、phase seek、crossfade、缓存和查询节流；方向、步态或 clip 所有权改变时立即重查。匹配器只选表现候选，不能提供 Core 位移或 root motion。
@@ -118,7 +122,7 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fwc/tools/test
 - 动作起手若需从 locomotion 挂点过渡到统一动作坐标系，过渡必须在首个权威命中 tick 前结束；命中期间画面道具姿态必须等于共享采样结果。root motion、命中窗口、去重和伤害仍由宿主 Core 决议，modifier 只让身体追随。
 
 ## C# Node
-- GDScript 需要创建 C# bridge Node 时调用 `FCSharp.create_node("res://csharp/bridge/<name>_bridge.cs")`。
+- GDScript 需要创建 C# bridge Node 时调用 `FCSharp.create_node("res://src/csharp/bridge/<name>_bridge.cs")`。
 - C# 文件名、类名必须大小写完全一致，类型必须继承 `Godot.Node`。
 - 若创建失败，先检查 Godot .NET、Debug 构建和 `project.godot` assembly name，不回退到裸 `script.new()`。
 
@@ -267,7 +271,7 @@ func _gm_echo(values: Dictionary) -> Dictionary:
 - 每个 mode 使用稳定且独占的 owner，离开时在依赖释放前调用 `gm_service().unregister_owner(owner)`，避免留下引用旧 context 的回调；这会清理该 owner 的注册诊断并保留历史、收藏。`diagnostics()` 返回 `{owner, id, message, code}`；同 owner 和 ID 的失败会替换，不随刷新无限积累，最多保留 256 项。`clear_diagnostics(owner)` 清理一个模块，省略 owner 清理全部；面板“注册诊断”集中显示这些信息。
 - `changed()` 通知一般刷新，`registry_changed()` 只通知命令注册表变化，`executed(entry)` 提供独立执行记录快照；自定义面板应区分注册表失效与收藏／历史刷新，避免普通刷新误取消确认。`history()` 的每项包含 `sequence / time_msec / time_text / id / title / section / category / source / scope / target_name / values / result`，通过 `result.ok` 区分成功与失败，不解析显示文本。handler 的可选 `data` 可以包含可复制的值、无循环数组或字典，不返回 `Object / Callable / Signal`；持久化还限制嵌套深度与集合／字符串长度。
 - 面板展开或收起时框架都会拦截事件输入；收起后的全屏遮罩虽然透明，仍阻断游戏输入，关闭面板后才能恢复操作。自行调用 `Input.is_action_pressed` 等轮询 API 的宿主，在生成玩法意图前检查 `blocks_gameplay_input()`；它只阻止新输入，不暂停模拟或删除已提交意图。
-- GD handler 经自己的 context 数据入口提交操作；若入口只排队，结果应表述为“已提交”，实际结果继续由正常 view/event 返回。C# 适配链为 `FGM handler -> 宿主 Godot bridge -> GameCore 意图入口 -> 权威 system/rules -> view/event`；新增协议时修改现有 `schema/bridge/intent.proto` 及对应值、事件定义，再运行 bridge 生成。格式由 bridge 转换，业务条件、范围和目标合法性由 core 再校验，不直接从 GM 写 system state。
+- GD handler 经自己的 context 数据入口提交操作；若入口只排队，结果应表述为“已提交”，实际结果继续由正常 view/event 返回。C# 适配链为 `FGM handler -> 宿主 Godot bridge -> GameCore 意图入口 -> 权威 system/rules -> view/event`；新增协议时修改现有 `src/schema/bridge/intent.proto` 及对应值、事件定义，再运行 bridge 生成。格式由 bridge 转换，业务条件、范围和目标合法性由 core 再校验，不直接从 GM 写 system state。
 - provider、availability、handler 均为同步 Callable，分别接受 2、1、1 个参数；可预期错误使用结构化结果，不依赖 GDScript 捕获任意运行时错误。GM 不替代权限边界、沙箱或业务事务，不能保证回调部分写入后的回滚。
 
 在 FWC 仓库根运行 GM 集成验收；替换为本机 Godot 4.6.2 可执行文件：
@@ -288,9 +292,9 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./tools/test-gm.
 这组验收不代表已完成 Web 导出或浏览器运行验证。
 
 ## 验证
-- 最小验证：`fwc/tools/check.ps1`。
-- 提交前验证：`fwc/tools/test.ps1`。
-- 通用运行时扩展验证：`fwc/tools/verify_runtime.ps1 -ProjectRoot .`；完整测试已经自动执行同一 C#/Godot 探针。
+- 最小验证：`fw/fwc/tools/check.ps1`。
+- 提交前验证：`fw/fwc/tools/test.ps1`。
+- 通用运行时扩展验证：`fw/fwc/tools/verify_runtime.ps1 -ProjectRoot .`；完整测试已经自动执行同一 C#/Godot 探针。
 - 测试会创建并清理临时项目，不写入宿主工程。
 - 临时 FWC 副本会初始化为独立 Git 仓库；生成、构建、Godot 导入和运行后都检查组件仍然干净，测试提交只发生在临时副本内。
 - 本机安装 Godot .NET 时，测试会额外执行 headless 脚本扫描和主场景启动；可用 `GODOT_BIN` 指定版本，或用 `-SkipGodot` 跳过。

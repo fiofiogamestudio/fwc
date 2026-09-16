@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 static class FrameworkPaths
 {
-    internal const string Default = "fwc";
+    internal const string Default = "fw/fwc";
 
     internal static string ValidateRelative(string value)
     {

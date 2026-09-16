@@ -2,8 +2,8 @@
 set -euo pipefail
 
 fw_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-project_root="${1:-$(cd "$fw_root/.." && pwd)}"
-project_root="$(cd "$project_root" && pwd)"
+source "$fw_root/tools/project.sh"
+project_root="$(fw_project_root "${1:-}" "$fw_root")"
 case "$fw_root" in
   "$project_root"/*) probe_resource="res://${fw_root#"$project_root"/}/tools/verify_runtime.gd" ;;
   *) echo "The runtime probe must be installed inside the specified project root." >&2; exit 1 ;;

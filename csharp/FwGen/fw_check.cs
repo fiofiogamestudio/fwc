@@ -461,6 +461,12 @@ static class FwCheck
 
         private void CheckRequiredLayout()
         {
+            foreach (var (key, path) in new[] {
+                ("scenes", _config.ScenesDir(_root)), ("prefabs", _config.PrefabsDir(_root)),
+                ("tools", _config.ToolsDir(_root)), ("tests", _config.TestsDir(_root)) })
+            {
+                if (_config.HasValue("layout", key)) RequireDir(path, $"[layout].{key}");
+            }
             RequireFile(_config.SystemsSchemaPath(_root), "[schema].system");
             if (_config.Runtime.GenerateBridge) RequireDir(_config.BridgeSchemaDir(_root), "[schema].bridge");
             RequireDir(_config.ConfigSchemaDir(_root), "[schema].config");
@@ -493,25 +499,29 @@ static class FwCheck
 
         private void CheckForbiddenDirs()
         {
-            ForbidPath("prefabs/ui", "use prefabs/form or prefabs/widget");
-            ForbidPath("scenes/main.tscn", "use scenes/app/main.tscn");
-            ForbidPath("scripts/gen", "use scripts/_gen");
-            ForbidPath("csharp/gen", "use csharp/_gen");
-            ForbidPath("csharp/core/authority", "use csharp/core");
-            ForbidPath("csharp/core/run", "use csharp/core directly");
-            ForbidPath("csharp/core/domain", "use csharp/core/{state,rules,config,const}");
-            ForbidPath("data/_gen", "use pack/config for packed config");
+            var gd = _config.PathValue(_root, "script", "gdscript", "scripts");
+            var cs = _config.PathValue(_root, "script", "csharp", "csharp");
+            ForbidPath(Rel(Path.Combine(_config.PrefabsDir(_root), "ui")), "use prefab form or widget roles");
+            ForbidPath(Rel(Path.Combine(_config.ScenesDir(_root), "main.tscn")), "use scenes app/main.tscn");
+            ForbidPath(Rel(Path.Combine(gd, "gen")), "use the configured _gen directory");
+            ForbidPath(Rel(Path.Combine(cs, "gen")), "use the configured _gen directory");
+            ForbidPath(Rel(Path.Combine(cs, "core", "authority")), "use core");
+            ForbidPath(Rel(Path.Combine(cs, "core", "run")), "use core directly");
+            ForbidPath(Rel(Path.Combine(cs, "core", "domain")), "use core/{state,rules,config,const}");
+            ForbidPath("data/_gen", "use the configured pack directory for packed config");
         }
 
         private void CheckRoleDirs()
         {
-            CheckAllowedSubdirs("prefabs", ["actor", "form", "fx", "widget"]);
-            CheckNoRootFiles("prefabs", "put prefab resources into prefabs/actor, prefabs/form, prefabs/widget or prefabs/fx");
+            var prefabs = Rel(_config.PrefabsDir(_root));
+            var scenes = Rel(_config.ScenesDir(_root));
+            CheckAllowedSubdirs(prefabs, ["actor", "form", "fx", "widget"]);
+            CheckNoRootFiles(prefabs, "put prefab resources into actor, form, widget or fx roles");
 
-            CheckAllowedSubdirs("scenes", ["app", "env"]);
-            CheckNoRootFiles("scenes", "put scenes into scenes/app or scenes/env");
+            CheckAllowedSubdirs(scenes, ["app", "env"]);
+            CheckNoRootFiles(scenes, "put scenes into app or env roles");
 
-            CheckAllowedSubdirs(Path.Combine("csharp", "core"), ["config", "const", "loader", "rules", "state", "system"]);
+            CheckAllowedSubdirs(Rel(Path.Combine(_config.PathValue(_root, "script", "csharp", "csharp"), "core")), ["config", "const", "loader", "rules", "state", "system"]);
 
             string docsRoot = Path.Combine(_root, "docs");
             if (Directory.Exists(docsRoot))
@@ -525,10 +535,11 @@ static class FwCheck
 
         private void CheckPrefabRoleScripts()
         {
-            CheckPrefabRoleScript("prefabs/actor", "_actor.gd", []);
-            CheckPrefabRoleScript("prefabs/fx", "_fx.gd", ["res://fw/scripts/fw/vu/fx/_fx.gd"]);
-            CheckPrefabRoleScript("prefabs/form", "_form.gd", ["res://fw/scripts/fw/vu/ui/form/_form.gd"]);
-            CheckPrefabRoleScript("prefabs/widget", "_widget.gd", ["res://fw/scripts/fw/vu/ui/widget/_widget.gd"]);
+            var prefabs = Rel(_config.PrefabsDir(_root));
+            CheckPrefabRoleScript(prefabs + "/actor", "_actor.gd", []);
+            CheckPrefabRoleScript(prefabs + "/fx", "_fx.gd", ["res://fw/scripts/fw/vu/fx/_fx.gd"]);
+            CheckPrefabRoleScript(prefabs + "/form", "_form.gd", ["res://fw/scripts/fw/vu/ui/form/_form.gd"]);
+            CheckPrefabRoleScript(prefabs + "/widget", "_widget.gd", ["res://fw/scripts/fw/vu/ui/widget/_widget.gd"]);
         }
 
         private void CheckPrefabRoleScript(string relativeDir, string scriptSuffix, IReadOnlyCollection<string> allowedScripts)
@@ -687,7 +698,7 @@ static class FwCheck
                 }
             }
 
-            string toolsRoot = Path.Combine(_root, "tools");
+            string toolsRoot = _config.ToolsDir(_root);
             if (Directory.Exists(toolsRoot))
             {
                 foreach (string file in Directory.GetFiles(toolsRoot, "*.gd", SearchOption.AllDirectories))
@@ -766,9 +777,11 @@ static class FwCheck
                 Path.Combine(_root, "project.godot"),
                 _config.PathValue(_root, "script", "gdscript", "scripts"),
                 _config.PathValue(_root, "script", "csharp", "csharp"),
-                Path.Combine(_root, "schema"),
-                Path.Combine(_root, "prefabs"),
-                Path.Combine(_root, "scenes"),
+                _config.SystemsSchemaPath(_root),
+                _config.BridgeSchemaDir(_root),
+                _config.ConfigSchemaDir(_root),
+                _config.PrefabsDir(_root),
+                _config.ScenesDir(_root),
                 templateRoot,
             };
 
@@ -826,7 +839,12 @@ static class FwCheck
                 return;
             }
 
-            foreach (string forbidden in ForbiddenReferenceTexts)
+            var relocatedReferences = new[]
+            {
+                Rel(_config.PrefabsDir(_root)) + "/ui",
+                Rel(_config.ScenesDir(_root)) + "/main.tscn",
+            };
+            foreach (string forbidden in ForbiddenReferenceTexts.Concat(relocatedReferences).Distinct(StringComparer.Ordinal))
             {
                 if (text.Contains(forbidden, StringComparison.Ordinal))
                 {

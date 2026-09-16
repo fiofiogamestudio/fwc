@@ -1,5 +1,13 @@
 # Fw Rule
 
+## 工程布局
+- 仓库根、Godot `res://` 根和 FW 宿主根保持同一个目录。新模板使用 `src`、`assets`、`docs`、`output`、`fw` 五个浅层容器；`fw` 只是组件容器，FWC 的实际安装位置由 `[dotnet].fwgen` 绑定，不把 `fw/` 本身认作 FWC。
+- `src` 保存源码、schema、配置源和工具/测试；`assets` 保存场景、prefab、运行素材与生成配置包；`docs` 保存文档；`output` 默认平铺已交付报告或整组交付物，可重建的过程日志与临时构建结果保存在隐藏的 `.local`。生成代码留在对应语言源码树中，不手改。
+- 本文中的路径是新模板默认值。已有宿主以 `fw.toml` 为事实源；`[layout]` 可指定 `scenes / prefabs / tools / tests`，未声明时保持历史默认 `scenes / prefabs / tools / tests`。角色规则在所配置目录内照常执行，不能通过移动目录绕过检查。
+- `start.bat` 是 Windows 唯一快捷入口，转交配置的工具目录中的 `start.ps1`；菜单使用英文，命令行继续可用。组件脚本接受显式工程根，避免依赖调用工作目录。
+- `.gdignore` 只放在确定不参与 Godot 导入/加载的边界；模板只隐藏 `docs`、`output`。不能整棵隐藏 `src`、游戏 C#、脚本或包含 Godot 探针的工具/测试目录。`.gdignore` 不代替 .NET Compile 排除或导出过滤。
+- 游戏 C# 项目显式编译配置的 C# 源码树，不泛扫全部 `src`；工程根保留 `.csproj`、`global.json`、`Directory.Build.props`。移动运行素材/脚本须连同 `.uid` 与已有 `.import` 设置处理并修复引用，`.godot` 是可重建缓存。
+
 ## 简介
 本文件定义 FWC Godot 游戏工程的长期规则，支持 GDScript 或 C# 客户端玩法运行时。
 规则只描述工程边界和编码范式，不描述具体玩法、临时实现或操作步骤。
@@ -34,7 +42,7 @@
 - `lua` 只表示 MoonSharp 沙箱、query、command 和 ScriptGraph，不得伪装成包含加载、依赖、安全、版本与发布流程的完整 Mod 系统。
 - `[use].game` 与 `[use].host` 是必填项，分别声明目标使用的 Kit；数组只能包含 Kit 短名，重复项、未知项和显式 `core` 必须失败。`app` 只投影给 game，host 选择它必须失败而不是静默忽略。
 - GDScript 首批仅允许 game 选择 `app`、host 为空，不支持 C# host、bridge schema、core system 或 C# 运行时产物；不支持的声明必须在生成前失败。
-- Godot 工程只读取 `scripts/_fw` 投影；`sync` 必须隐藏框架源脚本，避免重复 UID/class，并删除已禁用 Kit 的旧投影。
+- Godot 工程只读取 `src/scripts/_fw` 投影；`sync` 必须隐藏框架源脚本，避免重复 UID/class，并删除已禁用 Kit 的旧投影。
 
 ### Context
 - mode context 和 system context 都使用 `refs / config / state`。
@@ -56,15 +64,15 @@
 - system 只有完成全部初始化后才能进入 running；初始化失败必须按逆序回滚所有已尝试 system。
 - shutdown 必须可重复调用，并在单个 system 清理失败时继续清理其余 system。
 - 非 running 状态不得 tick，也不得继续注册 system 或修改 phase。
-- system 声明事实源是 `schema/systems.toml`。
-- `schema/systems.toml` 用 `godot.*` 描述 GDScript system。
-- `schema/systems.toml` 用 `core.*` 描述 C# core system。
+- system 声明事实源是 `src/schema/systems.toml`。
+- `src/schema/systems.toml` 用 `godot.*` 描述 GDScript system。
+- `src/schema/systems.toml` 用 `core.*` 描述 C# core system。
 - C# core system 由 `GameCore` 内部的 system runtime 按生成顺序推进。
 - 生成的 system setup、system 注册和 bridge/config 合同不得手改。
 - 生成目录统一使用 `_gen`，表示用户不应直接修改。
 - 生成文件统一使用 `_` 前缀，表示用户不应直接修改。
-- 生成的 GDScript 文件统一放在 `scripts/_gen`。
-- 生成的 C# 文件统一放在 `csharp/_gen`。
+- 生成的 GDScript 文件统一放在 `src/scripts/_gen`。
+- 生成的 C# 文件统一放在 `src/csharp/_gen`。
 - system/bridge/config schema 必须在写出任何产物前完成目标端能力与生成标识符校验。无法正确生成的声明必须直接失败。
 - Godot 和 C# 共享 `system / context / phase / refs / config / state` 主干；GDScript 工程的权威阶段也使用 `godot.*` 声明，不复制 C# 注册。
 - 共享的是运行范式，不是所有文件后缀。
@@ -92,10 +100,10 @@
 - bridge 是 Godot 和 C# core 的唯一运行时边界。
 - GDScript 不直接依赖 C# core 内部类型。
 - C# core 不依赖 Godot scene、form、view 或 GDScript system。
-- bridge 协议事实源是 `schema/bridge/*.proto`。
+- bridge 协议事实源是 `src/schema/bridge/*.proto`。
 - bridge schema 固定由 `value / intent / view / event / packet.proto` 五个语义文件组成，并声明同一个 package；不得增加同级私有分类文件。
 - bridge 派生的输入命令、事件和字典字段合同由生成器生成。
-- bridge 的生成合同和基础 codec 放在 `csharp/_gen`。
+- bridge 的生成合同和基础 codec 放在 `src/csharp/_gen`。
 - fwgen 只支持文档声明的 proto3 子集；未知语法、重复字段或未闭合结构必须直接失败，不得静默忽略。
 - message 的 `reserved` 声明必须阻止退役字段号和字段名被后续字段复用。
 - bridge 字段只允许文档声明的可移植标量、同 schema message 与 enum；不得接受 codec 无法双端还原的标量。
@@ -116,14 +124,14 @@
 - 未连接消息只用于发现、探测等无会话用途；建立会话后的 packet 必须使用 connected transport 并继续执行宿主协议与身份校验。
 
 ### Config
-- 配置 schema 事实源是 `schema/config/*.proto`。
-- 配置数据事实源是 `data/config/*`。
-- 配置打包产物放在 `pack/config/*`，不作为规则事实源，不手工修改。
+- 配置 schema 事实源是 `src/schema/config/*.proto`。
+- 配置数据事实源是 `src/config/*`。
+- 配置打包产物放在 `assets/config/*`，不作为规则事实源，不手工修改。
 - Godot config 入口由配置 schema 生成。
 - 启用 C# 运行时的工程另由配置 schema 生成 C# typed config、config path 和 config codec。
 - 玩法参数优先配置化。
 - 生成配置文件不得作为规则事实源。
-- config 的 GDScript 合同放在 `scripts/_gen`，C# 合同只在启用时生成到 `csharp/_gen`；两种模式共用 schema 与 pack 格式。
+- config 的 GDScript 合同放在 `src/scripts/_gen`，C# 合同只在启用时生成到 `src/csharp/_gen`；两种模式共用 schema 与 pack 格式。
 - config 字段只允许文档声明的标量、`Fixed32` 与同 schema message；未支持的 enum 或标量必须在生成前失败。
 - `Fixed32` 是可选的空 marker，表示 signed Q24.8；不得给 marker 添加字段或改变 256 scale。
 - config pack 必须包含 magic、版本、schema hash、payload length 和 payload checksum，并使用原子替换写入。
@@ -158,11 +166,11 @@
 ### 表现
 - UI 使用 `form + logic + widget`。
 - world-space 对象使用 `actor / view / logic / vm`。
-- Godot 入口场景放在 `scenes/app`。
-- mode 环境场景放在 `scenes/env`。
-- 表现资源目录按对象角色拆分为 `prefabs/actor`、`prefabs/form`、`prefabs/widget`、`prefabs/fx`。
-- 不使用 `prefabs/ui` 这类混合目录；UI 顶层对象是 `form`，UI 局部对象是 `widget`。
-- prefab 根节点脚本必须匹配所在目录角色；例如 `prefabs/actor` 使用 `_actor.gd`，`prefabs/fx` 使用 `_fx.gd`。
+- Godot 入口场景放在 `assets/scenes/app`。
+- mode 环境场景放在 `assets/scenes/env`。
+- 表现资源目录按对象角色拆分为 `assets/prefabs/actor`、`assets/prefabs/form`、`assets/prefabs/widget`、`assets/prefabs/fx`。
+- 不使用 `assets/prefabs/ui` 这类混合目录；UI 顶层对象是 `form`，UI 局部对象是 `widget`。
+- prefab 根节点脚本必须匹配所在目录角色；例如 `assets/prefabs/actor` 使用 `_actor.gd`，`assets/prefabs/fx` 使用 `_fx.gd`。
 - view model 是表现层数据，不是 core 状态。
 - `vm_builder` 是纯转换器，只负责把 core/bridge view 转成 Godot VM，可被 system 调用。
 - 表现层可以做动画、渐变和缓存，但不得改变 core 结果。
@@ -218,10 +226,11 @@
 ### 工具链
 - 根 `global.json` 是开发工具 .NET SDK 的版本事实源；C# 客户端还在其中固定 `Godot.NET.Sdk`，GDScript 客户端不使用该 SDK 加载游戏。
 - 根 `Directory.Build.props` 是开发期 .NET 项目及启用的 C# 宿主/DS 的 `TargetFramework` 事实源；C# 模式中 Godot 可能在游戏 `.csproj` 显式写回同一值，两处必须一致。
-- `fw/Directory.Build.props` 是框架程序集的 `TargetFramework` 事实源，`fw/csharp/Directory.Build.props` 只能导入它，避免不同目录下的 Kit 漂移。
+- FWC 实际安装目录中的 `Directory.Build.props` 是框架程序集的 `TargetFramework` 事实源，其 `csharp/Directory.Build.props` 只能导入它，避免不同目录下的 Kit 漂移。
 - 框架以 Godot 支持的运行时版本为 target baseline；命令行工具可通过 `RollForward` 使用已安装的更高兼容运行时，不能反向抬高游戏程序集 target。
 - C# 模式的游戏 `.csproj` 可省略 `Godot.NET.Sdk` 版本或显式写出版本；显式版本必须与 `global.json` 一致。
 - C# 模式的 `project.godot [dotnet].project/assembly_name` 必须等于 `fw.toml [project].name`；GDScript 模式不得声明 Godot `[dotnet]` 段或 C# 功能标记。
+- C# 导出必须保留工程根与程序集同名的 `.sln`，其中引用实际游戏 `.csproj` 并包含 `ExportDebug / ExportRelease` 配置。单独 `.csproj` 构建通过不等于 Godot 导出通过；导出入口须检查错误日志和实际托管程序集/运行库产物，再启动导出包验收，不能只判断退出码为 0。
 - 本地和 CI 应按启用的运行时执行 generator test、模板生成、构建和 Godot headless 测试；C# 路线执行 Release/Debug 程序集构建，GDScript 路线执行标准 Godot 检查与目标平台导出验收。
 
 ### 版本
@@ -238,4 +247,4 @@
 - 同一 mode 复用后再上提到 mode shared。
 - 跨 mode 复用后再上提到 scripts shared。
 - 只有跨游戏复用能力才能进入 `fw`。
-- `fw/docs` 只描述通用框架；宿主项目文档不得反向覆盖框架文档。
+- FWC 实际安装目录中的 `docs` 只描述通用框架；宿主项目文档不得反向覆盖框架文档。宿主的 `docs/fw` 是这些规范的镜像，组件容器本身不产生第二份规范事实源。

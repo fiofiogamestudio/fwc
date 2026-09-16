@@ -132,8 +132,8 @@ sealed class RuntimePlan
         var roots = new[]
         {
             config.PathValue(root, "script", "gdscript", "scripts"),
-            Path.Combine(root, "scenes"),
-            Path.Combine(root, "prefabs"),
+            config.ScenesDir(root),
+            config.PrefabsDir(root),
         };
         foreach (var file in roots.Distinct(StringComparer.Ordinal).SelectMany(GodotSourceFiles)
             .Append(Path.Combine(root, "project.godot")))

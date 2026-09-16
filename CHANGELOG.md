@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+- C# 新模板补齐 Godot 导出所需的同名 `.sln` 与 ExportDebug/ExportRelease 配置；GUID 可重现，`new` 可恢复缺失解决方案，纯 GDScript 不生成该文件。导出验收须检查 .NET 发布日志、托管依赖及实际启动，不能将 `dotnet build` 或 Godot 退出码 0 当成导出成功。
+
+- 新模板使用同根 `src / assets / docs / output / fw` 布局及唯一 Windows 快捷入口 `start.bat`；新增 `[layout].scenes / prefabs / tools / tests` 与只读 `FwGen layout` JSON。检查器和纯 GD 依赖扫描跟随配置，目录迁移不会跳过角色和分层检查；已有配置省略新字段时继续使用历史目录，再次 `new` 保留其源目录和组件绑定。游戏 Compile 范围限定 C# 源码树，运行素材与生成配置包属于 `assets`。
+
 - `app` 新增 `FGM / FGMLogic / FGMForm`：按 owner 注册命令、严格参数及动态下拉校验、统一确认与执行结果、有界历史，以及搜索/分类/收藏面板。AppRoot 装配服务并提供 F1/Escape 与输入拦截；默认关闭，宿主通过既有 bridge/core 或 GD context 注册自己的权威入口。新增 GM 合同、GUI 与布局探针，已有工程需重新运行 `sync`。
 - FWC 的 `csharp/.gdignore` 隔离命令行生成器与验证器，阻止 Godot 首次导入在组件内生成工具源码的 `.uid`；完整路径矩阵在独立 Git 夹具中检查生成、构建、导入及运行后组件仍然干净。
-- **新工程路径调整**：默认组件目录由 `fw/` 改为 `fwc/`，`new` 新增 `-FrameworkPath` / `--framework-path` 显式工程内路由。模板、justfile、Kit 引用、运行探针和生成器源码指纹使用实际位置；Windows/Linux CI 覆盖默认与含空格嵌套路径。旧工程由维护者自行选择目录并重生成，不自动迁移；`fw.toml`、`Fw.*` 与 `scripts/_fw/fw` 不变。
+- **新工程路径调整**：默认组件目录统一为 `fw/fwc/`，`new` 支持 `-FrameworkPath` / `--framework-path` 显式工程内路由。模板、justfile、Kit 引用、运行探针和生成器源码指纹使用实际位置；路径矩阵覆盖默认、历史 `fwc/` 与含空格嵌套路径。旧工程不自动迁移；`fw.toml`、`Fw.*` 保持兼容，Godot 投影跟随已有脚本根。
 - 代码仓库更名为 FWC（`fiofiogamestudio/fwc`），宿主 `fw/`、`fw.toml`、`Fw.*`、生成协议与 CLI 保持兼容。通用 Agent 技能迁至独立 FWS 的 `fw-code`；FWC 和默认模板移除旧 `fw` 技能，文档仍由 FWC 自己维护。已有宿主技能需审阅定制后显式迁移，升级不会自动删除。
 - Net 默认 adapter 变为目标级可选：新增 `[use].game_net_adapter / host_net_adapter = "lite" | "none"`，默认保持 `lite`，自有 transport 可排除 LiteNetLib 引用。FW 编辑元数据仍为可选数据合同，不引入 FWE/FWA 依赖。
 - 修复 Tick 内 shutdown 的遍历失效和 stopped 状态被覆盖，拒绝递归 Tick，Init 内 shutdown 不再复活已清理 runtime；C#/Godot 配套行为回归覆盖取消、清理异常和后续派发。

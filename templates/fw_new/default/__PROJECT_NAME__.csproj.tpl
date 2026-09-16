@@ -8,7 +8,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);.godot/**;**/.godot/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="csharp/**/*.cs" />
+    <Compile Include="src/csharp/**/*.cs" />
     <Compile Remove=".godot/**" />
     <Compile Remove=".godot\**" />
     <EmbeddedResource Remove=".godot/**" />
@@ -16,8 +16,8 @@
     <None Remove=".godot/**" />
     <None Remove=".godot\**" />
   </ItemGroup>
-  <Import Project="csharp/_gen/_fw_game.props" Condition="Exists('csharp/_gen/_fw_game.props')" />
-  <Target Name="RequireFwSync" BeforeTargets="PrepareForBuild" Condition="!Exists('csharp/_gen/_fw_game.props')">
+  <Import Project="src/csharp/_gen/_fw_game.props" Condition="Exists('src/csharp/_gen/_fw_game.props')" />
+  <Target Name="RequireFwSync" BeforeTargets="PrepareForBuild" Condition="!Exists('src/csharp/_gen/_fw_game.props')">
     <Error Text="Fw kit references are missing. Run fw sync first." />
   </Target>
 </Project>

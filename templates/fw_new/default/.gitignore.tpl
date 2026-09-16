@@ -1,0 +1,9 @@
+/.godot/
+/.mono/
+/.local/
+/output/*
+!/output/.gdignore
+**/bin/
+**/obj/
+.env
+*.user
