@@ -51,6 +51,7 @@ function createRepository(options) {
   const workspace = path.resolve(options.workspace);
   const configured = field => path.resolve(workspace, options[field]);
   const scenarios = configured('scenarios'); const presets = configured('presets'); const bridge = configured('bridge'); const output = configured('output');
+  const validationResults = options.validationResults ? configured('validationResults') : null;
   function safeFile(root, name) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\.json$/.test(name || '')) throw fail('无效资源文件名。');
     const file = path.join(root, name); ensureSafe(file); return file;
@@ -63,7 +64,17 @@ function createRepository(options) {
   }
   function readFile(file) { ensureSafe(file); if (!fs.existsSync(file)) throw fail('资源不存在。', 404, 'ENOENT'); const bytes = fs.readFileSync(file); return { data: JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')), revision: hash(bytes) }; }
   function files(root) { ensureSafe(root); return fs.existsSync(root) ? fs.readdirSync(root).filter(name => /^[A-Za-z0-9][A-Za-z0-9_.-]*\.json$/.test(name)).sort() : []; }
-  function list(root) { return files(root).map(name => { try { const resource = readFile(safeFile(root, name)); return { name, id: resource.data.id || path.basename(name, '.json'), title: resource.data.title || resource.data.name || resource.data.id || name, status: resource.data.status || 'draft', reason: resource.data.reason || '', runtimeValidation: resource.data.audit?.runtimeValidation || 'not_run', revision: resource.revision }; } catch(error) { return { name, title: name, status: 'invalid', reason: error.message }; } }); }
+  function runtimeValidation(root, name, resource) {
+    if (!validationResults || root !== scenarios) return resource.data.audit?.runtimeValidation || 'not_run';
+    try {
+      const evidence = readFile(safeFile(validationResults,name)).data;
+      const presetId = JSON.parse(resource.data.initialStateJson).presetId;
+      const preset = readFile(safeFile(presets,`${presetId}.json`));
+      return evidence.scenarioHash === resource.revision && evidence.presetHash === preset.revision
+        ? evidence.runtimeValidation || 'not_run' : 'not_run';
+    } catch { return 'not_run'; }
+  }
+  function list(root) { return files(root).map(name => { try { const resource = readFile(safeFile(root, name)); return { name, id: resource.data.id || path.basename(name, '.json'), title: resource.data.title || resource.data.name || resource.data.id || name, status: resource.data.status || 'draft', reason: resource.data.reason || '', runtimeValidation: runtimeValidation(root,name,resource), revision: resource.revision }; } catch(error) { return { name, title: name, status: 'invalid', reason: error.message }; } }); }
   function publish(file, data, createOnly = false) {
     ensureSafe(file); fs.mkdirSync(path.dirname(file), { recursive: true });
     const bytes = Buffer.from(JSON.stringify(data, null, 2) + '\n'); const temp = `${file}.${crypto.randomUUID()}.tmp`;

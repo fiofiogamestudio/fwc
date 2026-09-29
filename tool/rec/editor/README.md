@@ -6,6 +6,8 @@ Register `fwe-extension.cjs` from a host extension with project-relative `scenar
 
 The authoring schema is the runtime `RecScenario`/`RecStep` schema. Optional host metadata is retained. Numeric defaults are filled before persistence so Unity JsonUtility receives explicit timing values. Existing resources require their opened SHA-256 revision; new resources require create-only publication. Original playback semantics remain the engine adapter's responsibility.
 
+Single and batch requests share visible capture controls: integer frame rate 1–120 (default 30) and game audio (default enabled, explicitly optional). Authoring edits reset `audit.runtimeValidation` to `not_run`. The library displays the supplied validation state instead of treating every adapted scenario as untested. Hosts may configure a project-relative `validationResults` directory containing `<scenario-file>.json` with `runtimeValidation`, `scenarioHash` and `presetHash`; evidence is displayed only when both hashes match current saved bytes, so recording results need not rewrite the captured authored files. Missing or stale evidence displays `not_run`.
+
 Hosts can expose a normal FWE form/JSON domain with source `fw-rec-presets`. Its data stays opaque to the generic editor; provide `validatePreset(data)` for host rules. Set `catalog.presetDomain` to that domain ID to show an edit-initial-state navigation action. Preset saves use the same original-byte revision and conflict checks as scenarios, without interpreting game fields.
 
 ## File bridge
