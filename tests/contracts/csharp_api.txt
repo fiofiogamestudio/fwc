@@ -1203,6 +1203,168 @@ type struct Fw.Rt.Randomness.RandomStreamState : System.IEquatable<Fw.Rt.Randomn
   property System.Int64 Step {get;init;}
   static method System.Boolean op_Equality(Fw.Rt.Randomness.RandomStreamState left, Fw.Rt.Randomness.RandomStreamState right)
   static method System.Boolean op_Inequality(Fw.Rt.Randomness.RandomStreamState left, Fw.Rt.Randomness.RandomStreamState right)
+type interface Fw.Rt.Rec.IRecInputOwner
+  method System.Boolean TryAcquireInput(System.String owner)
+  method System.Void ReleaseInput(System.String owner)
+type interface Fw.Rt.Rec.IRecScenarioHost : Fw.Rt.Rec.IRecInputOwner
+  method Fw.Rt.Rec.RecActionResult BeginAction(Fw.Rt.Rec.RecStep step)
+  method Fw.Rt.Rec.RecActionResult BeginInitialState(System.String initialStateJson)
+  method Fw.Rt.Rec.RecActionResult PollAction(Fw.Rt.Rec.RecStep step, System.Double elapsedSeconds)
+  method Fw.Rt.Rec.RecActionResult PollInitialState()
+  method System.Boolean EvaluateCondition(System.String condition, Fw.Rt.Rec.RecParameter[] parameters)
+  method System.Boolean HasCapability(System.String capability)
+  method System.String GetStateHash()
+  method System.String ValidateAction(Fw.Rt.Rec.RecStep step)
+  method System.Void CancelAction()
+type interface Fw.Rt.Rec.IRecSnapshotHost
+  method Fw.Rt.Rec.RecActionResult BeginRestore(Fw.Rt.Rec.RecCheckpoint checkpoint)
+  method Fw.Rt.Rec.RecActionResult PollRestore()
+  method Fw.Rt.Rec.RecCheckpoint CaptureCheckpoint(System.String timelineId, System.Int64 nextArchiveSequence)
+type interface Fw.Rt.Rec.IRecTimelineHost : Fw.Rt.Rec.IRecInputOwner
+  method System.Boolean HasCapability(System.String capability)
+  method System.Void CancelInput()
+  method System.Void InjectInput(Fw.Rt.Rec.RecInputSample input)
+  method System.Void SubmitCommand(Fw.Rt.Rec.RecCommandObservation command)
+type struct Fw.Rt.Rec.RecActionResult
+  property Fw.Rt.Rec.RecActionStatus Status {get;}
+  property System.String Error {get;}
+  static method Fw.Rt.Rec.RecActionResult Failed(System.String error)
+  static method Fw.Rt.Rec.RecActionResult Running()
+  static method Fw.Rt.Rec.RecActionResult Succeeded()
+type enum Fw.Rt.Rec.RecActionStatus : System.Int32
+  const Fw.Rt.Rec.RecActionStatus Failed = 2
+  const Fw.Rt.Rec.RecActionStatus Running = 0
+  const Fw.Rt.Rec.RecActionStatus Succeeded = 1
+type sealed class Fw.Rt.Rec.RecCheckpoint
+  ctor()
+  field System.Boolean presentationRestorable
+  field System.Int32 version
+  field System.Int64 nextArchiveSequence
+  field System.String snapshotJson
+  field System.String stateHash
+  field System.String timelineId
+type sealed class Fw.Rt.Rec.RecCommandObservation
+  ctor()
+  field System.Int64 causeArchiveSequence
+  field System.Int64 causeInputSequence
+  field System.String id
+  field System.String payloadJson
+  field System.String status
+  field System.String type
+type sealed class Fw.Rt.Rec.RecInputSample
+  ctor()
+  field System.Int64 sequence
+  field System.String deviceSlot
+  field System.String payloadJson
+  field System.String type
+type sealed class Fw.Rt.Rec.RecParameter
+  ctor()
+  field System.String key
+  field System.String value
+type enum Fw.Rt.Rec.RecReplayDriver : System.Int32
+  const Fw.Rt.Rec.RecReplayDriver Command = 1
+  const Fw.Rt.Rec.RecReplayDriver Input = 0
+type enum Fw.Rt.Rec.RecRunStatus : System.Int32
+  const Fw.Rt.Rec.RecRunStatus Cancelled = 6
+  const Fw.Rt.Rec.RecRunStatus Failed = 5
+  const Fw.Rt.Rec.RecRunStatus Idle = 0
+  const Fw.Rt.Rec.RecRunStatus Paused = 3
+  const Fw.Rt.Rec.RecRunStatus Preparing = 1
+  const Fw.Rt.Rec.RecRunStatus Running = 2
+  const Fw.Rt.Rec.RecRunStatus Succeeded = 4
+type sealed class Fw.Rt.Rec.RecScenario
+  ctor()
+  field Fw.Rt.Rec.RecStep[] steps
+  field System.Double initialStateTimeoutSeconds
+  field System.Double maxDurationSeconds
+  field System.Double stallTimeoutSeconds
+  field System.Int32 version
+  field System.String id
+  field System.String initialStateJson
+  field System.String title
+  field System.String[] requires
+type sealed class Fw.Rt.Rec.RecScenarioRunner : System.IDisposable
+  ctor(Fw.Rt.Rec.IRecScenarioHost host)
+  event System.Action<Fw.Rt.Rec.RecTraceEvent> Traced
+  method System.Void Cancel()
+  method System.Void Dispose()
+  method System.Void Pause()
+  method System.Void Resume()
+  method System.Void Start(Fw.Rt.Rec.RecScenario scenario)
+  method System.Void Tick(System.Double deltaSeconds, System.Double wallDeltaSeconds)
+  property Fw.Rt.Rec.RecRunStatus Status {get;}
+  property Fw.Rt.Rec.RecStep CurrentStep {get;}
+  property System.Collections.Generic.IReadOnlyList<Fw.Rt.Rec.RecTraceEvent> Trace {get;}
+  property System.Double ElapsedSeconds {get;}
+  property System.Int32 StepIndex {get;}
+  property System.String Error {get;}
+type static class Fw.Rt.Rec.RecScenarioValidation
+  const System.Int32 CurrentVersion = 1
+  const System.Int32 MaxSteps = 10000
+  const System.Int32 MaxTextLength = 1048576
+  static method System.Boolean IsBuiltIn(System.String operation)
+  static method System.String[] Validate(Fw.Rt.Rec.RecScenario scenario)
+type sealed class Fw.Rt.Rec.RecSeekPlan
+  property Fw.Rt.Rec.RecCheckpoint Checkpoint {get;}
+  property System.Int64 FirstSequence {get;}
+  property System.Int64 TargetSequence {get;}
+  static method Fw.Rt.Rec.RecSeekPlan Create(Fw.Rt.Rec.RecTimeline timeline, Fw.Rt.Rec.RecCheckpoint[] checkpoints, System.Int64 targetSequence, System.Boolean requirePresentation)
+type sealed class Fw.Rt.Rec.RecStep
+  ctor()
+  field Fw.Rt.Rec.RecParameter[] parameters
+  field System.Double durationSeconds
+  field System.Double timeoutSeconds
+  field System.String id
+  field System.String op
+  field System.String target
+  field System.String to
+  field System.String value
+type sealed class Fw.Rt.Rec.RecTimeline
+  ctor()
+  field Fw.Rt.Rec.RecTimelineFrame[] frames
+  field System.Boolean complete
+  field System.Int32 version
+  field System.String id
+  field System.String initialStateJson
+  field System.String[] requires
+type sealed class Fw.Rt.Rec.RecTimelineFrame
+  ctor()
+  field Fw.Rt.Rec.RecCommandObservation[] commands
+  field Fw.Rt.Rec.RecInputSample[] inputs
+  field System.Double deltaSeconds
+  field System.Double unscaledDeltaSeconds
+  field System.Int64 archiveSequence
+  field System.Int64 presentationFrame
+  field System.Int64 simulationTick
+  field System.String phase
+  field System.String stateHash
+type sealed class Fw.Rt.Rec.RecTimelinePlayer : System.IDisposable
+  ctor(Fw.Rt.Rec.IRecTimelineHost host, Fw.Rt.Rec.RecTimeline timeline, Fw.Rt.Rec.RecReplayDriver driver = Input)
+  method Fw.Rt.Rec.RecTimelineFrame BeginFrame()
+  method System.Void Cancel()
+  method System.Void CompleteFrame(System.String actualStateHash)
+  method System.Void Dispose()
+  method System.Void ObserveCommand(Fw.Rt.Rec.RecCommandObservation actual)
+  method System.Void Start()
+  method System.Void StartFromCheckpoint(Fw.Rt.Rec.RecCheckpoint checkpoint, System.String restoredStateHash, System.Boolean requirePresentation = true)
+  property Fw.Rt.Rec.RecRunStatus Status {get;}
+  property Fw.Rt.Rec.RecTimelineFrame CurrentFrame {get;}
+  property System.Int64 NextArchiveSequence {get;}
+  property System.String Error {get;}
+type sealed class Fw.Rt.Rec.RecTimelineRecorder
+  ctor(System.String id, System.String initialStateJson = "", System.Int32 capacity = 36000, System.String[] requires = null)
+  method Fw.Rt.Rec.RecTimeline Complete()
+  method Fw.Rt.Rec.RecTimeline Snapshot()
+  method System.Void Append(Fw.Rt.Rec.RecTimelineFrame frame)
+  property System.Boolean IsComplete {get;}
+  property System.Int32 Count {get;}
+type sealed class Fw.Rt.Rec.RecTraceEvent
+  ctor()
+  field System.Double timeSeconds
+  field System.Int64 sequence
+  field System.String detail
+  field System.String kind
+  field System.String stepId
 type sealed class Fw.Rt.Rooms.RoomAllocationRequest
   ctor()
   property System.Int32 PreferredPort {get;init;}

@@ -15,6 +15,7 @@ static class TestRunner
             .. BridgeTests.Cases,
             .. ConfigTests.Cases,
             .. RuntimeTests.Cases,
+            .. RecTests.Cases,
             .. ApiTests.Cases,
         ];
 

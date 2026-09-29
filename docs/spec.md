@@ -57,6 +57,14 @@
 - `FrameArchiveReader` 启动时校验并索引全部记录，提供二分 tick 定位、最近 checkpoint 定位、单帧与区间读取；宿主从 checkpoint 重建状态后再应用增量帧。
 - content、单帧、编码结果和 flush 间隔都由 `FrameArchiveOptions` 显式设限；调用方必须按自己的数据规模设置有限预算。
 
+## Rec Execution
+- `Fw.Rt.Rec` 在 `rec` Kit 提供引擎无关、字段可序列化的 `RecScenario / RecStep / RecTimeline / RecCheckpoint`。初态、目标、参数和快照由宿主定义，框架不保存游戏专有语义。接入细节见框架源 `kit/rec/README.md`。
+- `RecScenarioRunner` 冻结剧本并预检格式、能力和宿主动作，取得唯一输入租约后准备初态，再逐消费边界 begin/poll。内建 duration/condition 等待、condition/state 断言和 marker；其他动作经宿主正常输入路径执行，不以玩法命令兜底。暂停冻结执行预算并保留租约，宿主须同步暂停真实模拟、表现与音频时钟。
+- runner 使用外部会话时间和墙钟，初始化、步骤和全程均有预算；零会话时间的墙钟停滞会超时。成功、失败、取消均清理手势并释放输入；清理失败不跳过释放。诊断轨有界，耗尽显式失败。
+- `RecTimelineRecorder` 按消费 phase 保存输入、命令观测、时间步与可选状态 hash，始终使用独立 archive sequence，暂停 UI 不伪造 simulation tick。`RecTimelinePlayer` 逐阶段注入，由宿主推进并观测、验证；Input 与 Command driver 互斥，后者不承诺交互保真，拒绝/取消交互记录须使用 Input driver。未完成记录不能直接作为正常完整片段播放。
+- `RecSeekPlan / IRecSnapshotHost` 提供检查点选择、恢复边界与校验合同，不自动恢复引擎场景。表现恢复由宿主明确声明并验证，普通存档不等于完整表现检查点。
+- `rec_scenario.cs / rec_timeline.cs` 源兼容 `netstandard2.1`，主程序集仍为 `net8.0`。`kit/rec/adapters/unity` 不进入纯 C# 主程序集；宿主负责版本/hash 投影和引擎验证。纯 GD Kit 能力保持现有限制。
+
 ## System
 - `fwgen system` 只解析一次 `src/schema/systems.toml`，形成共享 `SystemSchema`，生成 Godot 注册入口；只有启用 C# 生成的运行时计划才另生成 C# 注册入口。
 - Godot system 使用独立 context；生成器创建 system/context，并把 `refs` 绑定到目标 system context。

@@ -1,5 +1,12 @@
 # FWC Use
 
+## Rec 剧本与回放接入
+- C# 选择 `rec` Kit 后，通过 `Fw.Rt.Rec.RecScenarioRunner` 与 `IRecScenarioHost` 接入初态、能力、唯一输入租约、动作 begin/poll/cancel、条件和状态 hash。字段及 timeline 生命周期见框架源 `kit/rec/README.md`；纯 GD 暂不开放 `rec`。
+- 剧本 `version = 1`，JSON 显式保存正数超时与预算。先 `RecScenarioValidation.Validate`，再 `Start` 校验宿主能力和动作；每次重拍新建 runner，开始后修改原稿不影响本次执行。
+- 真实设备、虚拟设备与 UI 共用输入路由；每个消费边界调用 `Tick(sessionDeltaSeconds, wallDeltaSeconds)`。暂停同步宿主模拟、表现及音频时钟；runner 成功不等于录像/声音已经生成或通过验证。
+- 人工记录使用 `RecTimelineRecorder` 保存输入与实际命令，以 `RecTimelinePlayer.BeginFrame -> 宿主按原时序推进并 ObserveCommand -> CompleteFrame` 回放。默认只驱动 Input，不得同时执行 Command；seek 先恢复校验再按 `RecSeekPlan` 重演，不跳过未验证的表现。
+- Unity 只编译适配后的 portable rec 源和 `kit/rec/adapters/unity` 引擎源，不把现有 `net8.0` DLL 当作兼容实现；完整 FrameArchive 的压缩/文件 API 兼容性须另行验证。
+
 ## 接入
 - 代码仓库是 `https://github.com/fiofiogamestudio/fwc.git`；在已有 Git 游戏工程中用 `git submodule add https://github.com/fiofiogamestudio/fwc.git fw/fwc` 接入，也可由顶层 FW 初始化。
 - 新工程默认安装在 `fw/fwc/`；`fw/` 是普通组件容器。已有工程未显式传 `FrameworkPath` 时沿用 `[dotnet].fwgen` 指向的位置；旧目录不会自动迁移。
