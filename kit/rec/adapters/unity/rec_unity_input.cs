@@ -6,6 +6,65 @@ using UnityEngine.EventSystems;
 
 namespace Fw.Rec.Unity
 {
+    /// <summary>
+    /// A session-owned clock for host scripts. Engine animation, physics, DSP and other consumers of
+    /// UnityEngine.Time need their own explicit adapters; this does not change Unity's native clock.
+    /// </summary>
+    public static class RecUnityClock
+    {
+        static string owner;
+        static float scaledDelta, unscaledDelta;
+        static double scaledTime, unscaledTime;
+        public static bool IsControlled => owner != null;
+        public static float DeltaTime => IsControlled ? scaledDelta : UnityEngine.Time.deltaTime;
+        public static float UnscaledDeltaTime => IsControlled ? unscaledDelta : UnityEngine.Time.unscaledDeltaTime;
+        public static float Time => (float)TimeAsDouble;
+        public static float UnscaledTime => (float)UnscaledTimeAsDouble;
+        public static double TimeAsDouble => IsControlled ? scaledTime : UnityEngine.Time.timeAsDouble;
+        public static double UnscaledTimeAsDouble => IsControlled ? unscaledTime : UnityEngine.Time.unscaledTimeAsDouble;
+
+        public static bool Begin(string requestedOwner, float deltaTime, float unscaledDeltaTime,
+            double time = 0, double unscaledTime = 0)
+        {
+            if (string.IsNullOrWhiteSpace(requestedOwner) || owner != null) return false;
+            Validate(deltaTime, nameof(deltaTime)); Validate(unscaledDeltaTime, nameof(unscaledDeltaTime));
+            Validate(time, nameof(time)); Validate(unscaledTime, nameof(unscaledTime));
+            scaledDelta = deltaTime; unscaledDelta = unscaledDeltaTime;
+            scaledTime = time; RecUnityClock.unscaledTime = unscaledTime;
+            owner = requestedOwner;
+            return true;
+        }
+
+        /// <summary>Call once before host consumers for each recorded consumption boundary.</summary>
+        public static void Advance(string requestedOwner, float deltaTime, float unscaledDeltaTime)
+        {
+            if (owner == null || owner != requestedOwner) throw new InvalidOperationException("Clock is owned by another session.");
+            Validate(deltaTime, nameof(deltaTime)); Validate(unscaledDeltaTime, nameof(unscaledDeltaTime));
+            var nextScaled = scaledTime + deltaTime;
+            var nextUnscaled = unscaledTime + unscaledDeltaTime;
+            Validate(nextScaled, nameof(deltaTime)); Validate(nextUnscaled, nameof(unscaledDeltaTime));
+            scaledDelta = deltaTime; unscaledDelta = unscaledDeltaTime;
+            scaledTime = nextScaled; unscaledTime = nextUnscaled;
+        }
+
+        public static void Release(string requestedOwner)
+        {
+            if (owner != null && owner == requestedOwner) Reset();
+        }
+
+        static void Validate(double value, string name)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
+                throw new ArgumentOutOfRangeException(name, "Clock values must be finite and nonnegative.");
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset()
+        {
+            owner = null; scaledDelta = 0; unscaledDelta = 0; scaledTime = 0; unscaledTime = 0;
+        }
+    }
+
     /// <summary>A virtual device shared by gameplay polling and the ordinary UGUI input module.</summary>
     [DefaultExecutionOrder(-10000)]
     public sealed class RecUnityInput : BaseInput

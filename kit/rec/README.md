@@ -115,6 +115,16 @@ pointer dictionary is accessed by a checked field lookup; unsupported or
 stripped metadata refuses acquisition. This requires engine/version and AOT
 validation rather than claiming all Unity targets work automatically.
 
+`RecUnityClock` supplies an exclusive, explicit script clock in the Unity adapter.
+`Begin(owner, scaledDelta, unscaledDelta, time = 0, unscaledTime = 0)` establishes
+the epoch; `Advance` consumes one boundary and accumulates both clocks; `Release`
+restores live Unity time. Validate and store the actual consumed deltas. Rebuild
+initial state under the same epoch, and drive script consumers through these
+properties during both recording and replay. `Time.captureFramerate` alone does
+not fix Unity's unscaled wall delta. Native Animator, physics, particles and DSP
+are separate clock consumers: this adapter does not silently control them or
+claim pixel/audio determinism. Cleanup and domain reload release ownership.
+
 Godot C#/pure GD integration remain separate capabilities; pure GD Kit selection
 is unchanged. This runtime does not provide rendering, audio, encoding, a disk
 codec for these DTOs, external-response recording, or a persistent capture job
