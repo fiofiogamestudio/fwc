@@ -106,6 +106,15 @@ cleanup, paused-tick archives, driver separation, divergence and checkpoint
 selection. Field-only JSON tests do not replace actual Unity serializer/AOT
 tests. Unity adapters are compiled in engine hosts, outside `Fw.Rec`.
 
+The current Unity adapter targets legacy UGUI pointer input and explicitly
+sampled keys, not IME, text entry, multitouch or the new Input System. Raw replay
+setters preserve simultaneous down/up edges independently of held state.
+Cancellation sends pointer-up/end-drag without click/drop, deactivates the
+owned module and restores its previous override. Legacy UGUI's protected
+pointer dictionary is accessed by a checked field lookup; unsupported or
+stripped metadata refuses acquisition. This requires engine/version and AOT
+validation rather than claiming all Unity targets work automatically.
+
 Godot C#/pure GD integration remain separate capabilities; pure GD Kit selection
 is unchanged. This runtime does not provide rendering, audio, encoding, a disk
 codec for these DTOs, external-response recording, or a persistent capture job

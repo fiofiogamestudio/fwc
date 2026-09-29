@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -10,6 +11,7 @@ namespace Fw.Rec.Unity
     public sealed class RecUnityInput : BaseInput
     {
         static RecUnityInput active;
+        static readonly FieldInfo pointerDataField = typeof(PointerInputModule).GetField("m_PointerData", BindingFlags.Instance | BindingFlags.NonPublic);
         readonly bool[] held = new bool[3];
         readonly bool[] down = new bool[3];
         readonly bool[] up = new bool[3];
@@ -20,11 +22,13 @@ namespace Fw.Rec.Unity
         string owner;
         Vector2 position;
         Vector2 scroll;
+        bool releasing;
 
         public Action<float> BeforeInput;
         public Action AfterInput;
         public static bool IsVirtual => active != null && active.owner != null;
         public static Vector3 Position => IsVirtual ? (Vector3)active.position : Input.mousePosition;
+        public static Vector2 Scroll => IsVirtual ? active.scroll : Input.mouseScrollDelta;
         public static bool Button(int button) => IsVirtual ? active.Read(active.held, button) : Input.GetMouseButton(button);
         public static bool ButtonDown(int button) => IsVirtual ? active.Read(active.down, button) : Input.GetMouseButtonDown(button);
         public static bool ButtonUp(int button) => IsVirtual ? active.Read(active.up, button) : Input.GetMouseButtonUp(button);
@@ -34,7 +38,7 @@ namespace Fw.Rec.Unity
 
         public bool Acquire(string requestedOwner)
         {
-            if (string.IsNullOrWhiteSpace(requestedOwner) || owner != null || (active != null && active != this && active.owner != null))
+            if (pointerDataField == null || string.IsNullOrWhiteSpace(requestedOwner) || owner != null || (active != null && active != this && active.owner != null))
                 return false;
             active = this;
             owner = requestedOwner;
@@ -46,14 +50,23 @@ namespace Fw.Rec.Unity
 
         public void Release(string requestedOwner)
         {
-            if (owner != requestedOwner)
+            if (owner != requestedOwner || releasing)
                 return;
-            Clear();
-            owner = null;
-            foreach (var pair in previous)
-                if (pair.Key != null && pair.Key.inputOverride == this)
-                    pair.Key.inputOverride = pair.Value;
-            previous.Clear();
+            releasing = true;
+            Exception failure = null;
+            try
+            {
+                Clear();
+                foreach (var pair in new List<KeyValuePair<BaseInputModule, BaseInput>>(previous))
+                {
+                    if (pair.Key == null || pair.Key.inputOverride != this) continue;
+                    try { CancelCapture(pair.Key); }
+                    catch (Exception exception) { if (failure == null) failure = exception; }
+                    finally { if (pair.Key != null && pair.Key.inputOverride == this) pair.Key.inputOverride = pair.Value; }
+                }
+            }
+            finally { previous.Clear(); owner = null; releasing = false; }
+            if (failure != null) throw new InvalidOperationException("UGUI input capture cleanup failed.", failure);
         }
 
         public void Move(Vector2 value) { position = value; }
@@ -69,6 +82,17 @@ namespace Fw.Rec.Unity
         {
             if (pressed) { if (keys.Add(key)) keyDown.Add(key); }
             else if (keys.Remove(key)) keyUp.Add(key);
+        }
+        public void SetButtonState(int button, bool pressed, bool wentDown, bool wentUp)
+        {
+            if (button < 0 || button >= held.Length) throw new ArgumentOutOfRangeException(nameof(button));
+            held[button] = pressed; down[button] = wentDown; up[button] = wentUp;
+        }
+        public void SetKeyState(KeyCode key, bool pressed, bool wentDown, bool wentUp)
+        {
+            if (pressed) keys.Add(key); else keys.Remove(key);
+            if (wentDown) keyDown.Add(key); else keyDown.Remove(key);
+            if (wentUp) keyUp.Add(key); else keyUp.Remove(key);
         }
         public void SetScroll(Vector2 value) { scroll = value; }
         public void ReleaseButtons()
@@ -106,6 +130,29 @@ namespace Fw.Rec.Unity
         }
 
         bool Read(bool[] source, int button) => button >= 0 && button < source.Length && source[button];
+        static void CancelCapture(BaseInputModule module)
+        {
+            // Legacy UGUI ClearSelection drops pointer records without sending pointer-up/end-drag.
+            // Cancel explicitly, without the click/drop handlers used by a normal mouse release.
+            Exception failure = null;
+            if (module is PointerInputModule && pointerDataField.GetValue(module) is Dictionary<int, PointerEventData> pointers)
+                foreach (var pointer in new List<PointerEventData>(pointers.Values))
+                {
+                    pointer.eligibleForClick = false;
+                    try { ExecuteEvents.Execute(pointer.pointerPress, pointer, ExecuteEvents.pointerUpHandler); }
+                    catch (Exception exception) { if (failure == null) failure = exception; }
+                    try
+                    {
+                        if (pointer.dragging) ExecuteEvents.Execute(pointer.pointerDrag, pointer, ExecuteEvents.endDragHandler);
+                    }
+                    catch (Exception exception) { if (failure == null) failure = exception; }
+                    pointer.pointerPress = null; pointer.rawPointerPress = null;
+                    pointer.pointerDrag = null; pointer.dragging = false;
+                }
+            try { module.DeactivateModule(); }
+            catch (Exception exception) { if (failure == null) failure = exception; }
+            if (failure != null) throw failure;
+        }
         void Clear()
         {
             Array.Clear(held, 0, held.Length);
@@ -116,11 +163,14 @@ namespace Fw.Rec.Unity
         }
         protected override void OnDisable()
         {
-            if (owner != null) Release(owner);
-            BeforeInput = null;
-            AfterInput = null;
-            if (active == this) active = null;
-            base.OnDisable();
+            try { if (owner != null) Release(owner); }
+            finally
+            {
+                BeforeInput = null;
+                AfterInput = null;
+                if (active == this) active = null;
+                base.OnDisable();
+            }
         }
         public override Vector2 mousePosition => owner != null ? position : base.mousePosition;
         public override Vector2 mouseScrollDelta => owner != null ? scroll : base.mouseScrollDelta;
