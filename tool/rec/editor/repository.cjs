@@ -75,6 +75,18 @@ function createRepository(options) {
   const api = {
     list: () => list(scenarios),
     presets: () => list(presets),
+    readPreset(name) { return { name, type: 'json', ...readFile(safeFile(presets, name)) }; },
+    savePreset(name, input, precondition = {}) {
+      const file = safeFile(presets, name); const exists = fs.existsSync(file);
+      if (precondition.createOnly && exists) throw fail('同名初态已存在。', 409, 'file-exists');
+      if (!precondition.createOnly && (!precondition.revision || !exists || readFile(file).revision !== precondition.revision)) throw fail('初态已被其他操作修改，请重新打开后合并。', 409, 'revision-conflict');
+      const data = structuredClone(input);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw fail('初态必须是 JSON 对象。', 422);
+      const issues = typeof options.validatePreset === 'function' ? options.validatePreset(data) : [];
+      if (data.id !== path.basename(name, '.json')) issues.push({ path: 'id', message: '初态 ID 必须与文件名一致。' });
+      if (issues.length) throw Object.assign(fail(issues.map(x => `${x.path}: ${x.message}`).join('\n'), 422, 'validation-failed'), { issues });
+      const revision = publish(file, data, !!precondition.createOnly); return { ok: true, name, type: 'json', data, revision };
+    },
     read(name) { return { name, type: 'json', ...readFile(safeFile(scenarios, name)) }; },
     save(name, input, precondition = {}) {
       const file = safeFile(scenarios, name); const exists = fs.existsSync(file);

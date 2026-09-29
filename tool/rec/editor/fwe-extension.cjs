@@ -16,6 +16,12 @@ module.exports = function registerRecEditor(fwe, options) {
     write: (ctx, name, payload) => repository(ctx.app).save(name, payload.data, payload),
     create: (ctx, payload) => repository(ctx.app).save(payload.name, { ...normalizeScenario(payload.data || ctx.domain.defaults.data), id: path.basename(payload.name, '.json') }, { createOnly: true })
   });
+  fwe.registerSource('fw-rec-presets', {
+    list: ctx => repository(ctx.app).presets().map(row => ({ ...row, label: row.title, exists: true })),
+    read: (ctx, name) => repository(ctx.app).readPreset(name),
+    write: (ctx, name, payload) => repository(ctx.app).savePreset(name, payload.data, payload),
+    create: (ctx, payload) => repository(ctx.app).savePreset(payload.name, { ...(payload.data || ctx.domain.defaults.data), id: path.basename(payload.name, '.json') }, { createOnly: true })
+  });
   fwe.registerApi('/api/rec', async ({ app, req, res, url, sendJson, sendText, readBody, parseJson }) => {
     const repo = repository(app); const route = url.pathname.slice('/api/rec'.length);
     if (req.method === 'GET' && route.startsWith('/assets/')) {
