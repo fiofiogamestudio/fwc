@@ -1,10 +1,12 @@
 # Rec authoring surface
 
-Optional FWE integration for `Fw.Rt.Rec` scenarios. This package owns the generic JSON repository, revision checks, form/step editor, artifact inventory and file-bridge requests. It does not import FWE or an engine at module load and does not own game targets, initial states or action execution.
+Optional FWE integration for `Fw.Rt.Rec` scenarios. This package owns the generic JSON repository, revision checks, capture controls, artifact inventory and file-bridge requests. FWE owns the resource selector, collection list/search, forms, JSON, add/duplicate/delete, history and save lifecycle. The package does not import FWE or an engine at module load and does not own game targets, initial states or action execution.
 
-Register `fwe-extension.cjs` from a host extension with project-relative `scenarios`, `presets`, `bridge`, `output` paths and an operation/target/condition `catalog`. Mount `workbench.js` through a host FWE view; `window.FwRecEditor.mount(root, context)` uses the ordinary FWE file, history and save lifecycle. Load `workbench.css`. The current surface needs the existing FWE view/resource/session APIs and does not require `createSurface`.
+Register `fwe-extension.cjs` from a host extension with project-relative `scenarios`, `presets`, `bridge`, `output` paths and an operation/target/condition `catalog`. Declare a native FWE `catalog` workbench over `steps`, with item form/JSON modes and `target: "root"` modes for metadata, full-document JSON and capture. Root modes also work with empty step lists. Use native `array`/`repeater` fields for capabilities and parameters.
 
-The authoring schema is the runtime `RecScenario`/`RecStep` schema. Optional host metadata is retained. Numeric defaults are filled before persistence so Unity JsonUtility receives explicit timing values. Existing resources require their opened SHA-256 revision; new resources require create-only publication. Original playback semantics remain the engine adapter's responsibility.
+Load `workbench.js` and `workbench.css` from a thin host client extension. Register form extensions delegating to `window.FwRecEditor.order`, `presetLink` and `controls`; call `prepare(context)` first, which returns `{catalog, changed}` and supplies native initial-state select options and text-field `suggestions` for fields marked `recSuggestions: "targets"` or `"conditions"`. Only refresh unchanged editors when hydration changes the schema. Preset lifecycle events invalidate catalog options. Batch selection uses `fwe.ui.createMultiSelect`, preset references use `createResourceLink`/`navigation.navigate`, and feedback uses `fwe.context().setStatus`.
+
+The authoring schema is the runtime `RecScenario`/`RecStep` schema. Optional host metadata is retained. Numeric defaults are filled before persistence so Unity JsonUtility receives explicit timing values. Existing resources require their opened SHA-256 revision; new resources require create-only publication. Unchanged saves preserve original bytes and evidence; changed saves invalidate legacy audit state centrally, regardless of which client edited them. Original playback semantics remain the engine adapter's responsibility.
 
 Single and batch requests share visible capture controls: integer frame rate 1–120 (default 30) and game audio (default enabled, explicitly optional). Authoring edits reset `audit.runtimeValidation` to `not_run`. The library displays the supplied validation state instead of treating every adapted scenario as untested. Hosts may configure a project-relative `validationResults` directory containing `<scenario-file>.json` with `runtimeValidation`, `scenarioHash` and `presetHash`; evidence is displayed only when both hashes match current saved bytes, so recording results need not rewrite the captured authored files. Missing or stale evidence displays `not_run`.
 
@@ -24,6 +26,9 @@ The service supports ordinary-exception atomic single-file publication, not a cr
 ```powershell
 node --test tool/rec/editor/repository.test.cjs
 node --check tool/rec/editor/workbench.js
+node tool/rec/editor/browser-test.cjs --fwe <FWE-checkout> --output .local/reports/rec-browser
 ```
+
+The optional browser regression requires Node.js 22+, Chrome/Chromium and a FWE checkout with native collection root modes. It creates an isolated host and exercises native ordering/Undo/save, root metadata, revision conflicts, single/batch capture requests, disconnection, empty scenarios and preset navigation. Its fake heartbeat proves the file-bridge/editor contract only; no engine or video capture is simulated as successful.
 
 Each host should also exercise its actual FWE HTTP source/API, stale revisions, disconnected requests, and browser save/navigation interactions. A rendered form is not evidence that an engine accepted or completed a recording.
