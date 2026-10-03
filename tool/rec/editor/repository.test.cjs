@@ -11,6 +11,20 @@ function fixture(t) {
   function heartbeat(value={updatedUtc:new Date().toISOString(),capabilities:['input.pointer']}) {fs.mkdirSync(path.join(workspace,'output/bridge'),{recursive:true});fs.writeFileSync(path.join(workspace,'output/bridge/heartbeat.json'),JSON.stringify(value));}
   return {workspace,repository,data,catalog,heartbeat};
 }
+test('authoring edits invalidate audit for every client; unchanged saves preserve exact bytes and readiness', t => {
+  const f = fixture(t);
+  const first = f.repository.save('sample.json', { ...f.data, audit: { runtimeValidation: 'captured', note: 'source' } }, { createOnly: true });
+  const file = path.join(f.workspace, 'scenarios/sample.json');
+  fs.writeFileSync(file, '\uFEFF' + JSON.stringify(first.data));
+  const original = f.repository.read('sample.json');
+  const noop = f.repository.save('sample.json', original.data, { revision: original.revision });
+  assert.equal(noop.revision, original.revision);
+  assert.equal(noop.data.audit.runtimeValidation, 'captured');
+  const edited = f.repository.save('sample.json', { ...noop.data, title: 'Edited in FWE' }, { revision: noop.revision });
+  assert.equal(edited.data.audit.runtimeValidation, 'not_run');
+  assert.equal(edited.data.audit.note, 'source');
+  assert.notEqual(edited.revision, noop.revision);
+});
 test('saved scenario revisions reject stale concurrent edits without overwriting the winning content',t=>{const f=fixture(t);const first=f.repository.save('sample.json',f.data,{createOnly:true});const next=f.repository.save('sample.json',{...f.data,title:'First editor'},{revision:first.revision});assert.notEqual(next.revision,first.revision);assert.throws(()=>f.repository.save('sample.json',{...f.data,title:'Stale editor'},{revision:first.revision}),{code:'revision-conflict'});assert.equal(f.repository.read('sample.json').data.title,'First editor');});
 test('create-only rejects collision; resource names and configured paths cannot escape the project',t=>{const f=fixture(t);f.repository.save('sample.json',f.data,{createOnly:true});assert.throws(()=>f.repository.save('sample.json',f.data,{createOnly:true}),{code:'file-exists'});assert.throws(()=>f.repository.read('../sample.json'));assert.throws(()=>createRepository({workspace:f.workspace,scenarios:'../escape',presets:'presets',bridge:'bridge',output:'output'}));});
 test('semantic validation rejects duplicate steps, unsupported operations and invalid timing',t=>{const f=fixture(t);f.data.steps.push({...f.data.steps[0],op:'execute.shell',durationSeconds:-1,timeoutSeconds:0});const issues=validateScenario(f.data,f.catalog);for(const name of ['id','op','durationSeconds','timeoutSeconds'])assert.ok(issues.some(i=>i.path===`steps[1].${name}`));assert.throws(()=>f.repository.save('sample.json',f.data,{createOnly:true}),{status:422});assert.equal(f.repository.list().length,0);});

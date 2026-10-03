@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 
 const CORE_OPS = ['wait.duration', 'wait.condition', 'assert.condition', 'assert.state', 'marker'];
 const fail = (message, status = 400, code = 'invalid-rec-resource') => Object.assign(new Error(message), { status, code });
@@ -106,6 +107,13 @@ function createRepository(options) {
       const data = normalizeScenario(input); const issues = validateScenario(data, options.catalog);
       if (data.id !== path.basename(name, '.json')) issues.push({ path: 'id', message: 'ID 必须与文件名一致。' });
       if (issues.length) throw Object.assign(fail(issues.map(x => `${x.path}: ${x.message}`).join('\n'), 422, 'validation-failed'), { issues });
+      // All authoring clients share the same evidence invalidation boundary.
+      // Readiness from Status is additionally bound to the exact resource hashes.
+      if (exists) {
+        const current = readFile(file);
+        if (isDeepStrictEqual(normalizeScenario(current.data), data)) return { ok: true, name, type: 'json', ...current };
+        if (data.audit) data.audit.runtimeValidation = 'not_run';
+      }
       const revision = publish(file, data, !!precondition.createOnly); return { ok: true, name, type: 'json', data, revision };
     },
     catalog: () => ({ ...options.catalog, presets: api.presets() }),
