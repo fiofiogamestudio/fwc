@@ -45,6 +45,50 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./fw/fwc/tools/t
 
 探针明确区分编辑器源配置和二进制读取：源数据设为 7，配置包保留 3。编辑器二进制的 `OS.has_feature("editor")` 仍为 `true`，直接调用生成的二进制读取器验证得到 3 不等于验证了导出分支。该脚本不代替浏览器验收；仍须打开实际 Web 包，确认点击增加 3、刷新后恢复，以及页面没有运行错误。
 
+## 交互引导会话
+
+`FGuideSession` 随 `app` 投影；先运行组件 `tools/sync.ps1`，在宿主 system 或独立规则对象中持有服务，UI 只消费当前步骤。无需新增 Kit。下面的 ID、动作和事实由宿主定义：
+
+```gdscript
+var guide := FGuideSession.new()
+var definition := {
+    "id": "first_action", "version": 1,
+    "steps": [{
+        "id": "place", "target": "first_slot", "title": "Place one unit",
+        "prompt": "Choose a unit and place it in the marked slot.",
+        "pause_simulation": true,
+        "allow": [{"action": "place", "payload": {"slot": 0}}],
+        "complete": {"first_slot_occupied": true},
+    }],
+}
+if not guide.configure(definition):
+    push_error(guide.error)
+    return
+guide.start(saved_progress) # Dictionary；首次传 {}。
+```
+
+在权威意图入口先调用 `guide.allows(action, payload)`；active 时目标未解析到有效交互区域也应拒绝普通输入。拒绝不会推进或更改玩法。允许后执行原有权威规则，仅在操作实际成功后构造事实并调用 `guide.observe(facts)`。同一份事实每次最多推进一步，不要在一个循环中连续调用来跳过实际操作。
+
+UI 用 `guide.current()` 的 `target / prompt / title` 绘制小型提示与目标高亮；无当前步骤时返回 `{}`。`pause_simulation` 只是元数据，宿主在自己的模拟入口决定暂停，保留输入、提示和表现更新。取消入口用保留动作 `guide_cancel`，宿主处理该动作时显式 `guide.skip()`；`allows` 本身不会跳过。
+
+存档由宿主保存 `guide.snapshot()`，它不包含 Node、Resource 或文件路径。`start` 接受 JSON 往返后的 Dictionary；合法整数版本会归一化，数值字段的 `1` 与 `1.0` 等值，`true` 不等于 `1`。可直接用 `facts.done = true` 或 StringName 字典键构造定义、payload、事实与保存进度：服务在入口统一递归规范键，宿主不用再复制一套适配，传入字典不会被修改。这个便利仅适用于键，StringName 值或 Object 仍须由宿主按自己的语义显式转换或排除。根与步骤不接受自定义额外字段；宿主练习场景或奖励设置留在外层，只把 `{id, version, steps}` 交给服务。payload 额外顶层字段不影响子集匹配。
+
+保存进度的 guide ID 或版本不符、步骤已不存在、状态形状非法时，从首步重启；不会继承旧完成状态。修改步骤语义必须提升版本。要主动重玩，调用 `start({})`；匹配版本的 completed/skipped 会保留。运行实例初始 idle 不拦截输入，配置错误或未配置 start 进入 invalid 并只放行取消；宿主应呈现 `error` 并提供退出，而不是继续开放所有输入。
+
+聚焦合同位于 `tests/guide_session_test.gd`，由 `tests/runtime_test.gd` 调用；完整 `tools/test.ps1` 在临时宿主验证同一服务及公开 API。`FwGenTests` 同时检查 GDScript 新建/非默认安装路径的 app 投影、UID 与生成完整性，不手工维护另一份脚本清单。
+
+严格聚光引导使用 `FGuideOverlay`，在宿主全屏 UI 根挂载组件并设置 `size`（或使用全屏 anchors），使其输入顺序位于玩法控件之后。提示可绘在更高层，退出按钮只传实际命中框；不要把整个提示面板作为输入洞。每次更新时先解析真实目标，转为 overlay 本地坐标：
+
+```gdscript
+overlay.present({
+    "mode": "spotlight", "input_mode": "target", "target_ready": target_is_ready,
+    "target_rects": [target_rect], "passthrough_rects": [exit_button_rect],
+    "shade_color": Color(0.0, 0.0, 0.0, 0.68), "feather": 16.0, "corner_radius": 12.0,
+})
+```
+
+等待步骤将 `input_mode` 设为 `blocked`，仍可展示目标；仅查看悬停信息用 `hover`。`full` 全遮并禁用目标，`hidden` 隐去画面但不解锁。找不到目标时传 `target_ready=false`，保留退出入口。页面关闭时调用 `overlay.close()`。由合法按下开始的拖拽可跨切步继续释放；宿主动作入口仍根据当前 session 白名单校验最终落点。不要在 `_input` 之前直接提交玩法，非 GUI 输入使用 `_unhandled_input` 或显式查询门禁，轮询/键盘仍由宿主过滤。共享回归 `tests/guide_overlay_test.gd` 检验边界、hover、模式、失败封闭、真实 GUI 点击和跨步手势；shader 的实际外观须在宿主 GPU 场景另验。
+
 ## 可选 Agent 技能
 - 通用 `fw-code` 技能从独立 FWS 的 `skills/fw-code/` 安装；FWC 和默认游戏模板不维护技能副本。
 - FWS 是可选工作流工具，不是 FWC 的生成、构建、运行或文档阅读依赖；不使用 Agent 也可按本文完成全部操作。

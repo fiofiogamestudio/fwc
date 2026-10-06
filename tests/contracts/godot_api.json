@@ -447,6 +447,40 @@
 		"properties": [],
 		"signals": []
 	},
+	"FGuideOverlay": {
+		"base": "Control",
+		"constants": [],
+		"methods": [
+			"blocks_event(event:InputEvent)->bool;defaults=[]",
+			"blocks_pointer_at(local_point:Vector2, activation:bool)->bool;defaults=[true]",
+			"close()->Nil;defaults=[]",
+			"is_open()->bool;defaults=[]",
+			"present(options:Dictionary)->bool;defaults=[]",
+			"target_ready()->bool;defaults=[]"
+		],
+		"properties": [],
+		"signals": []
+	},
+	"FGuideSession": {
+		"base": "RefCounted",
+		"constants": [],
+		"methods": [
+			"@error_getter()->String;defaults=[]",
+			"@status_getter()->String;defaults=[]",
+			"allows(action:String, payload:Dictionary)->bool;defaults=[null]",
+			"configure(definition:Dictionary)->bool;defaults=[]",
+			"current()->Dictionary;defaults=[]",
+			"observe(facts:Dictionary)->bool;defaults=[]",
+			"skip()->Nil;defaults=[]",
+			"snapshot()->Dictionary;defaults=[]",
+			"start(saved:Dictionary)->bool;defaults=[null]"
+		],
+		"properties": [
+			"error:String",
+			"status:String"
+		],
+		"signals": []
+	},
 	"FList": {
 		"base": "FWidget",
 		"constants": [],

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `app` 新增可跨游戏复用的 `FGuideSession` 与 `FGuideOverlay`：步骤定义校验、语义动作门禁、权威事实推进、版本化进度快照，以及圆角软边聚光遮罩、鼠标/触摸拦截和跨步骤拖动捕获。宿主提供目标定位、玩法事实与独立存档；升级后重新执行 `sync`，按 `docs/use.md` 的 Guide 示例接入，无需新增 Kit。
+
 - **Rec 编辑器接入迁移**：`tool/rec/editor/workbench.js` 改用原生 FWE collection/form/history/save，不再提供旧的 `FwRecEditor.mount` 自建工作台。宿主声明 `steps` catalog、`target: "root"` 的元数据/完整 JSON/录制模式，并注册调用 `prepare / order / presetLink / controls` 的薄 Form 扩展；初态与输入执行仍由宿主负责。未变更保存保留原字节及验证证据，实际编辑在仓库保存边界统一使旧审计失效。详见 `tool/rec/editor/README.md` 与隔离浏览器回归示例。
 
 - C# 新模板补齐 Godot 导出所需的同名 `.sln` 与 ExportDebug/ExportRelease 配置；GUID 可重现，`new` 可恢复缺失解决方案，纯 GDScript 不生成该文件。导出验收须检查 .NET 发布日志、托管依赖及实际启动，不能将 `dotnet build` 或 Godot 退出码 0 当成导出成功。

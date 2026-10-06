@@ -144,6 +144,7 @@
 - C# core 只产生 `LocalizedMessage/LocalizedAsset` 语义引用，不选择语言、不读取目录；宿主 bridge 负责把 ID、参数和 fallback 传给表现层。
 - `FEventBus` 提供去重订阅、优先级、once 和安全快照派发；C# 同一 key 只允许一种 payload 类型，并在调用任何 listener 前完成类型预检。
 - `FStateMachine` 提供 guard、payload 与受限链式 transition；C# 自定义状态比较器同时作用于 state 和 transition，生命周期/事件回调抛错后清空当前状态并允许重新启动，`Clear` 即使 exit 失败也会移除注册。
+- `FGuideSession` 是 `app` 内的 GDScript 通用引导会话（`scripts/fw/rt/guide/_guide_session.gd`），由宿主按需创建；不增加 Kit，不内置玩法、UI 遮罩、目标几何或存档路径。既有 app 源扫描将服务及 UID 纳入投影与生成完整性记录。
 - `FLog` 提供 level、category threshold、结构化数据和固定容量历史；C# `LogBuffer / ILogSink` 的配置、写入与读取可并发使用，入队时固定结构化字典的浅快照，并拒绝直接或间接的 buffer 转发环。
 - C# `DeterministicRandomStream` 提供可恢复的 seed/step 和无模偏的 32/64 位整数采样；step 耗尽会明确失败，不允许溢出后重复序列。
 - `FAudio` 同时提供 BGM/SFX 注册、淡入淡出、intro-loop、voice 限制、bus 控制，以及 `create_player_3d / play_3d`；它不保存玩法声音或感知真值。
@@ -159,6 +160,24 @@
 - `FBodyOrientation` 是不读取输入或场景树的纯表现解析器。它把移动朝向、权威瞄准、动作状态和宿主策略解析为下身朝向、动作坐标系朝向、目标上身扭转与平滑后的可见扭转。移动时下身始终由移动朝向所有，`committed` 权重只可在站立时带动下身；站立且超过软限制时才允许归中。动作坐标系必须立即跟随权威瞄准，不得被归中速度、可见扭转平滑或扭转上限修改。
 - `FSkeletonAppearanceModifier` 是与具体模型无关的非权威骨骼比例层。宿主用语义骨骼 profile 映射 Rig，并为每根骨骼声明正数最小/最大缩放；Modifier 会在应用前夹取请求、忽略未映射或非法调整、保留原始姿态基准，并在清空或重新配置时恢复该基准。它只处理骨骼局部缩放，不负责换装资源、材质、碰撞体或属性。
 - logic 读取 context 中的 VM/event，通过 context 数据入口或 intent 提交操作，不持有 system 本体。
+
+## Guide
+
+### FGuideOverlay
+
+- `FGuideOverlay`（`scripts/fw/vu/ui/comp/guide/_guide_overlay.gd`）是独立的 `Control` 表现组件，随 `app` 投影。宿主装配大小、层次及本地目标矩形；组件不识别游戏目标、不推进步骤。独立 ShaderMaterial 绘制软边暗色圆角孔，真实输入区域始终按传入 Rect2 判断，羽化不扩展合法输入。
+- `present(options) -> bool` 接受 `mode=spotlight/full/hidden`、`input_mode=target/hover/blocked`、`target_ready`、`target_rects`、`clear_rects`、`passthrough_rects`，以及 `shade_color/feather/corner_radius`。target/clear 矩形总数最多 16；错误模式或超限保持全屏阻断并返回 false。目标未就绪或没有有效矩形时不挖目标孔、不放行目标输入，退出透传区仍可用。`full` 总是阻断目标；`hidden` 只隐藏视觉，保留当前输入门禁。
+- `clear_rects` 清除提示区视觉，但空白仍拦截输入；`passthrough_rects` 仅放行宿主明确的退出/推进按钮，不改变视觉。宿主可将提示绘在遮罩上层而不传 clear 区。hover 只放行目标鼠标悬停，点击、滚轮和触摸仍被阻断。组件在 `_input` 拦截指针激活，GUI 使用精确 `_has_point` 和 STOP；键盘及轮询动作由宿主权威入口另行门禁。
+- 合法目标或透传区的按下建立逐鼠标按钮/触摸 index 的手势捕获；跨 `present` 切步保留该手势的移动和松开，松开即释放，洞外起手不能因目标变化获得权限。宿主仍必须验证最终动作，捕获不授权新目标。`close()` 同步隐藏并清除全部门禁、目标和捕获；重复关闭安全。`blocks_event` 与 `blocks_pointer_at` 是查询，前者将 viewport 指针位置转换到组件本地坐标。
+### FGuideSession
+
+- `configure(definition) -> bool` 严格验证并冻结深拷贝；根只接受 `id / version / steps`。`version` 是 `1..9007199254740991` 的整数，JSON 解析得到的等值 float 会归一为 int；步骤非空且 `id` 唯一。
+- 每步必须包含 `id / target / prompt / allow / complete`，可选非空 `title` 和 bool `pause_simulation`（默认 false）。`target` 是非空语义 ID，不接受 Godot Object；空或缺失目标使配置失败。宿主负责把 ID 解析为真实交互区域，解析失败时只保留取消入口，不能把全屏当作目标。
+- `allow` 是 `{action, payload?: Dictionary}` 数组，可为空用于等待步骤；`complete` 是非空事实字典。payload 和 complete 按顶层字段子集匹配，字段内部的字典与数组完整比较；数组顺序有效，有限 int/float 按数值比较，bool 与 number 不等价。
+- 定义、输入、事实和保存进度接受 JSON-compatible 数据：null、bool、整数、有限浮点数、String、Array 及字符串键 Dictionary。为兼容 Godot 字典点号赋值，各入口在有界校验后将 StringName 字典键递归规范为 String，不改变调用者数据；StringName 值仍被拒绝，不做任意值的隐式字符串转换。拒绝 Object、Callable、引擎向量、循环、超过 32 层或 10000 个值的结构，以及规范化后重名的键。字典键和标识符不能空白或带首尾空白；未知定义字段直接失败，查询与快照只返回 String 键。
+- `start(saved = {}) -> bool` 启动或恢复；`current() -> Dictionary` 返回当前步骤的独立深拷贝；`allows(action, payload = {}) -> bool` 只查询，不推进。active 时未知输入被拒绝，保留动作 `guide_cancel` 始终放行；idle/completed/skipped 不拦输入。未配置的 start 或失败的 configure 进入 invalid，只允许取消且暴露 `error`。
+- 只有 `observe(authoritative_facts) -> bool` 匹配当前 complete 时推进，每次调用最多一步；宿主从权威状态构造事实，不把点击意图或动画完成当作玩法结果。`skip()` 只将 active 变为 skipped。宿主落实 `pause_simulation`，框架不暂停 SceneTree 或表现时钟。
+- `snapshot()` 返回纯数据 `{guide_id, version, status, step_id}`。恢复必须匹配 guide ID、版本和有效步骤 ID；不匹配、非法状态或多余字段安全回到第一步，不信任旧版本 completed/skipped。匹配版本的完成/跳过记录可以恢复；宿主改变定义语义时必须提升版本，并负责存储、清除和重玩策略。`status/error` 是只读查询；会话按单线程同步调用，无信号回调或隐式推进。
 
 ## GM
 - `app` Kit 提供通用 GM 服务 `FGM`（`scripts/fw/rt/gm/_gm.gd`）和面板 `FGMLogic`；`FDebug` 负责能力开关，服务拥有命令、收藏和执行历史，logic 只管理面板会话。C# 与 GDScript 客户端共用这套 Godot 服务，不增加独立 Kit 或 Lua 依赖。内置界面、校验和执行提示使用中文；宿主负责命令显示文案，机器 ID、字段和错误码保持稳定。

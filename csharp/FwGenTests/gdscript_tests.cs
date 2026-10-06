@@ -26,9 +26,14 @@ static class GdscriptTests
                 True(!Directory.Exists(Path.Combine(root, "src/schema/bridge")), "no unused bridge schema");
                 True(!File.Exists(Path.Combine(config.GodotFwDir(root), "fw/rt/_csharp.gd")), "no C# runtime adapter projection");
                 True(File.Exists(Path.Combine(config.GodotFwDir(root), "fw/rt/system/_app_root.gd")), "shared app runtime projected");
+                var guideSource = Path.Combine(root, relative, "scripts/fw/rt/guide/_guide_session.gd");
+                var guideProjection = Path.Combine(config.GodotFwDir(root), "fw/rt/guide/_guide_session.gd");
+                Equal(File.ReadAllText(guideSource), File.ReadAllText(guideProjection), "guide service projects through app without a new Kit");
+                Equal(File.ReadAllText(guideSource + ".uid"), File.ReadAllText(guideProjection + ".uid"), "guide projection preserves UID");
                 True(File.ReadAllText(Path.Combine(root, "export_presets.cfg")).Contains(relative + "/*", StringComparison.Ordinal), "export excludes installed framework source");
                 var manifestPath = config.GenerationManifestPath(root);
                 var before = File.ReadAllText(manifestPath);
+                True(before.Contains("_guide_session.gd", StringComparison.Ordinal), "guide source and projection participate in generated integrity");
                 True(!before.Contains(".cs\"", StringComparison.Ordinal), "manifest requires no game C# artifacts");
                 // The recovery path must infer the saved runtime when --runtime is omitted.
                 Craft.Run(root, config, ["fw-new"], CliOptions.Parse(["--name", "GdProbe", "--framework-path", relative]));
