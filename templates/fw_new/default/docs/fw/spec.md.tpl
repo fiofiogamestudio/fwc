@@ -50,6 +50,12 @@
 - lifecycle 按单线程串行调用；Tick 内可关闭当前 runtime，后续 system 不再推进，清理异常也不会把已完成的 stopped 改回 faulted。递归 Tick 在再次派发前拒绝；Init 内关闭会取消本次初始化，不允许恢复 running。这里不提供跨线程调度或任意嵌套生命周期修改协议。
 - `AppRoot` 的 mode 切换先清理旧 mode/UI/pool；新 mode enter 失败时再次清理半成品，离开 SceneTree 时执行最终 shutdown。
 
+### 锚点提示
+
+- `FTipSession` 管理一个提示层的当前来源、待显示请求及首次展示的延时。同源更新延续当前计时，过期来源的移动和离开事件不能操作后来呈现的提示。
+- `FAnchoredTipGroups` 从两个滚动容器的实际内容测量窗口，调用 `FAnchoredBoxLayout` 计算放置位置。左右最小可读空间足够时保持各自一侧，空间不足时再换侧、共用一侧或移到上下方。锚点与可选避让矩形留给原界面，过长内容保留在对应窗口中滚动。
+- `FMeasuredBoxFlow` 负责可见子项的测量、换行、列数及阅读方向。宿主提供条目顺序、词典、对象预览场景和输入入口。旧有 `FTooltip.show_at` 可继续用于简单的指定位置提示。
+
 ## Archive
 - `Fw.Rt.Archives.FrameArchive` 是与玩法无关的追加式帧归档格式；宿主自行定义 content 和 frame payload，框架不认识录像、玩家或观战语义。
 - `FrameArchive.Create` 先写入 `<目标>.part`，只接受严格递增的非负 tick；每帧带 checkpoint 标记并独立使用 `WireFrame` 压缩、长度限制和 SHA-256 损坏校验。

@@ -268,6 +268,15 @@ Lua 只在玩法确实需要文本脚本时启用，不是可视 AI 图的组成
 - C# `StateMachine` 的 enter/exit/transition/Started/Transitioned 回调抛错后会停机并清空 current；`Clear` 仍保证移除注册，修复原因后可重新注册并 `Start`。
 - `LogBuffer` 会复制结构化 data 的字典层，调用方可继续修改原字典；字典内对象仍由调用方负责不可变性或深拷贝，`ForwardTo` 不允许形成 buffer 转发环。
 
+### 锚点旁的逐项提示
+
+在普通悬停与显式查看之间共享词条和引用数据。宿主按首次提及次序生成有序条目，按内容 ID 去重，排除当前对象。每个词条绑定一个说明控件，每个对象引用绑定其真实预览场景。语言变化时用同一来源重新绑定。关联对象需要展开几层由宿主决定。
+
+1. 为一个提示层创建一个 `FTipSession`。连接 `presented`、`moved`、`dismissed` 后，用稳定的来源 ID 或节点作为 owner 调用 `show`。延时由宿主传入并以 `advance(delta)` 推进。文本变化用 `refresh`，锚点变化用 `move`，目标离开用 `hide(owner)`，场景结束用 `clear()`。
+2. 每侧一个 `ScrollContainer`，内部放测量高度的列表。与对象一同移动时，把锚点、可用区域和需要避让的界面元素先换算到同一画布。调用 `FAnchoredTipGroups.apply` 分配两侧的可见窗口。文字换行、语言或视口变化导致最小尺寸改变时再布局。隐藏的组不占位置。
+3. `FMeasuredBoxFlow` 可作为列表的内容容器，按可见子项的实际最小尺寸与输入顺序排列。逐条显示用 `maximum_columns = 1`，说明框可用 `expand_items = true` 随栏宽换行；多列场景可改列数或按可用宽度折行。
+4. 内容溢出时可将滚轮或翻页键交给 `FAnchoredTipGroups.scroll_by`，返回实际滚动时消费输入。普通 hover 让鼠标穿透到原目标，显式打开的详情可以接收焦点。间距、最低可读宽高、卡面样式与关闭键由宿主提供。
+
 ## GM
 
 启用 `app` Kit 并同步后，`AppRoot` 已装配 `FGM` 和 `FGMLogic`。宿主显式启用调试并注册命令后，默认 F1 打开或关闭面板，Escape 优先关闭下拉／文本菜单，否则关闭面板。默认 `FDebug` 不启用，发布构建还受 release 许可限制。内置界面、校验错误和执行提示使用中文；宿主为命令提供标题、说明、目录和参数名，机器 ID、字段和错误码无需翻译。

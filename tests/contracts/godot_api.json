@@ -74,6 +74,25 @@
 		"properties": [],
 		"signals": []
 	},
+	"FAnchoredBoxLayout": {
+		"base": "RefCounted",
+		"constants": [],
+		"methods": [
+			"solve(bounds:Rect2, anchor:Rect2, left_size:Vector2, right_size:Vector2, gap:float, edge_padding:float, minimum_widths:Vector2, avoid_rect:Rect2, minimum_heights:Vector2)->Dictionary;defaults=[16.0, 12.0, Vector2(0, 0), Rect2(0, 0, 0, 0), Vector2(24, 24)]"
+		],
+		"properties": [],
+		"signals": []
+	},
+	"FAnchoredTipGroups": {
+		"base": "RefCounted",
+		"constants": [],
+		"methods": [
+			"apply(bounds:Rect2, anchor:Rect2, left:ScrollContainer, right:ScrollContainer, preferred_widths:Vector2, minimum_widths:Vector2, gap:float, edge_padding:float, avoid_rect:Rect2, minimum_heights:Vector2)->Dictionary;defaults=[Vector2(0, 0), Vector2(0, 0), 16.0, 12.0, Rect2(0, 0, 0, 0), Vector2(24, 24)]",
+			"scroll_by(group:ScrollContainer, direction:int, page:bool, step:float)->bool;defaults=[false, 60.0]"
+		],
+		"properties": [],
+		"signals": []
+	},
 	"FAsset": {
 		"base": "RefCounted",
 		"constants": [],
@@ -618,6 +637,23 @@
 			"written(entry:Dictionary)"
 		]
 	},
+	"FMeasuredBoxFlow": {
+		"base": "Container",
+		"constants": [],
+		"methods": [
+			"@column_gap_setter(value:float)->Nil;defaults=[]",
+			"@expand_items_setter(value:bool)->Nil;defaults=[]",
+			"@maximum_columns_setter(value:int)->Nil;defaults=[]",
+			"@row_gap_setter(value:float)->Nil;defaults=[]"
+		],
+		"properties": [
+			"column_gap:float[0.0,128.0,1.0,or_greater]",
+			"expand_items:bool",
+			"maximum_columns:int[0.0,32.0,1.0,or_greater]",
+			"row_gap:float[0.0,128.0,1.0,or_greater]"
+		],
+		"signals": []
+	},
 	"FMotionMatcher": {
 		"base": "RefCounted",
 		"constants": [
@@ -865,6 +901,27 @@
 		],
 		"signals": [
 			"tab_changed(index:int)"
+		]
+	},
+	"FTipSession": {
+		"base": "RefCounted",
+		"constants": [],
+		"methods": [
+			"advance(delta:float)->Nil;defaults=[]",
+			"clear()->Nil;defaults=[]",
+			"current_owner()->Nil;defaults=[]",
+			"hide(source:Nil)->bool;defaults=[]",
+			"is_current(source:Nil)->bool;defaults=[]",
+			"is_visible()->bool;defaults=[]",
+			"move(source:Nil, anchor:Nil)->bool;defaults=[]",
+			"refresh(source:Nil, content:Nil)->bool;defaults=[]",
+			"show(source:Nil, content:Nil, anchor:Nil, delay:float)->bool;defaults=[null, 0.0]"
+		],
+		"properties": [],
+		"signals": [
+			"dismissed()",
+			"moved(source:Nil, anchor:Nil)",
+			"presented(source:Nil, content:Nil, anchor:Nil)"
 		]
 	},
 	"FToast": {

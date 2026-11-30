@@ -3,6 +3,12 @@ extends SceneTree
 const BindingScript = preload("res://fw/scripts/fw/vu/_binding.gd")
 const PoolScript = preload("res://fw/scripts/fw/rt/pool/_pool.gd")
 const AssetScript = preload("res://fw/scripts/fw/rt/_asset.gd")
+const MeasuredBoxFlowScript = preload("res://fw/scripts/fw/vu/ui/comp/layout/_measured_box_flow.gd")
+const AnchoredBoxLayout = preload("res://fw/scripts/fw/vu/ui/comp/layout/_anchored_box_layout.gd")
+const AnchoredTipGroups = preload("res://fw/scripts/fw/vu/ui/comp/tooltip/_anchored_tip_groups.gd")
+const TipSession = preload("res://fw/scripts/fw/vu/ui/comp/tooltip/_tip_session.gd")
+const AnchoredTipGroupsTest = preload("res://fw/tests/anchored_tip_groups_test.gd")
+const TipSessionTest = preload("res://fw/tests/tip_session_test.gd")
 const GMServiceTest = preload("res://fw/tests/gm_service_test.gd")
 const GuideSessionTest = preload("res://fw/tests/guide_session_test.gd")
 const GuideSessionScript = preload("res://fw/scripts/fw/rt/guide/_guide_session.gd")
@@ -149,6 +155,12 @@ func _run() -> void:
 	_check(guide_error.is_empty(), guide_error)
 	var overlay_error: String = await GuideOverlayTest.new().run(self, GuideOverlayScript)
 	_check(overlay_error.is_empty(), overlay_error)
+	for error in TipSessionTest.new().run(TipSession):
+		_check(false, error)
+	for error in await AnchoredTipGroupsTest.new().run(root, AnchoredTipGroups):
+		_check(false, error)
+	_test_anchored_box_layout()
+	await _test_measured_box_flow()
 	_test_public_api()
 	_test_binding()
 	_test_localization()
@@ -1434,3 +1446,99 @@ func _add_test_bone(
 func _check(value: bool, message: String) -> void:
 	if not value:
 		_failures.append(message)
+
+
+func _test_anchored_box_layout() -> void:
+	var bounds := Rect2(0, 0, 1920, 1080)
+	var anchor := Rect2(770, 240, 380, 540)
+	var left := Vector2(248, 330)
+	var right := Vector2(315, 580)
+	var natural := AnchoredBoxLayout.solve(bounds, anchor, left, right)
+	_check(natural.fits and natural.left_side == &"left" and natural.right_side == &"right", "both groups use their authored side when they fit")
+	_check(natural.left.size == left and natural.right.size == right and natural.left.end.x == anchor.position.x - 16, "unconstrained panels keep measured dimensions and anchor spacing")
+	var tight_bounds := Rect2(0, 0, 1200, 700)
+	var tight_anchor := Rect2(325, 100, 360, 450)
+	var constrained := AnchoredBoxLayout.solve(tight_bounds, tight_anchor, Vector2(430, 320), Vector2(260, 410), 12, 12, Vector2(240, 180))
+	_check(constrained.fits and constrained.left_side == &"left" and constrained.left.size.x == 301 and constrained.right_side == &"right", "a readable preferred lane stays in place when a translation becomes wider")
+	var status_bar := Rect2(90, 305, 355, 58)
+	var scrolling := AnchoredBoxLayout.solve(tight_bounds, Rect2(445, 110, 290, 410), Vector2(300, 580), Vector2(220, 400), 12, 12, Vector2(240, 180), status_bar)
+	_check(scrolling.fits and scrolling.left_side == &"left" and not scrolling.left.intersects(status_bar) and scrolling.left.size.y < 580 and scrolling.left.size.y >= 200, "an obstacle can trim the scroll window without moving its content to the opposite side")
+	var edge_block := AnchoredBoxLayout.solve(tight_bounds, tight_anchor, Vector2(290, 420), Vector2(250, 250), 12, 12, Vector2(220, 170), Rect2(0, 32, 325, 633), Vector2(60, 80))
+	_check(edge_block.fits and edge_block.left_side != &"left" and edge_block.left.size.y >= 60, "a remaining sliver cannot count as a readable lane")
+	var near_edge := Rect2(12, 170, 290, 435)
+	var same := AnchoredBoxLayout.solve(bounds, near_edge, left, right)
+	_check(same.fits and same.left_side == &"right" and same.right_side == &"right" and not same.left.intersects(same.right), "an obstructed side can share the roomy opposite side without overlap")
+	var single := AnchoredBoxLayout.solve(bounds, near_edge, left, Vector2.ZERO)
+	_check(single.fits and single.left_side == &"right" and single.right == Rect2() and single.right_side == &"", "a lone group flips without reserving a missing sibling")
+	var shifted := AnchoredBoxLayout.solve(bounds, anchor, left, right, 16, 12, Vector2.ZERO, Rect2(1180, 430, 180, 220))
+	_check(shifted.fits and not shifted.right.intersects(Rect2(1180, 430, 180, 220)), "obstacles are respected even away from the anchor")
+	var short_area := Rect2(0, 0, 640, 800)
+	var short_anchor := Rect2(160, 300, 320, 210)
+	var above_or_below := AnchoredBoxLayout.solve(short_area, short_anchor, Vector2(232, 125), Vector2(251, 180))
+	_check(above_or_below.fits and above_or_below.left_side in [&"top", &"bottom"] and above_or_below.right_side in [&"top", &"bottom"], "an anchor with no readable side lane uses a cross-axis placement")
+	_check(short_area.encloses(above_or_below.left) and short_area.encloses(above_or_below.right) and not above_or_below.left.intersects(above_or_below.right), "cross-axis placements are bounded and disjoint")
+	var tall := AnchoredBoxLayout.solve(bounds, anchor, Vector2(210, 2800), Vector2.ZERO)
+	_check(tall.fits and tall.left.size.y == 1056 and tall.left.position.y == 12, "oversized content receives a bounded scroll window")
+	var empty := AnchoredBoxLayout.solve(bounds, anchor, Vector2.ZERO, Vector2.ZERO)
+	var blocked := AnchoredBoxLayout.solve(bounds, bounds, left, right)
+	_check(empty.fits and empty.left == Rect2() and empty.right == Rect2(), "empty groups create no floating window")
+	_check(not blocked.fits and not blocked.left.has_area() and not blocked.right.has_area(), "a completely occupied viewport does not cover the anchor")
+	var no_height := AnchoredBoxLayout.solve(bounds, anchor, Vector2(240, 0), right)
+	_check(no_height.fits and no_height.left_side == &"" and no_height.left == Rect2() and no_height.right_side == &"right", "a zero-height box is absent without a phantom window")
+	var tall_pair := AnchoredBoxLayout.solve(Rect2(0, 0, 800, 360), Rect2(16, 10, 366, 340), Vector2(280, 610), Vector2(284, 480), 12, 10, Vector2(240, 230), Rect2(), Vector2(64, 96))
+	_check(tall_pair.fits and tall_pair.left_side == &"right" and tall_pair.right_side == &"right" and not tall_pair.left.intersects(tall_pair.right) and tall_pair.left.size.y >= 64 and tall_pair.right.size.y >= 96 and tall_pair.left.size.y + tall_pair.right.size.y == 328, "two long groups split one safe side into independent bounded scroll windows")
+	var split := AnchoredBoxLayout.solve(Rect2(0, 0, 700, 700), Rect2(10, 8, 390, 684), Vector2(235, 220), Vector2(240, 250), 12, 10, Vector2(220, 205), Rect2(400, 300, 300, 60))
+	_check(split.fits and split.left_side == &"right" and split.right_side == &"right" and split.left.size.y == 220 and split.right.size.y == 250 and split.left.end.y <= 300 and split.right.position.y >= 360, "panels use the two free intervals on either side of a toolbar before clipping either panel")
+	var scaled := AnchoredBoxLayout.solve(Rect2(0, 0, 1920, 1440), Rect2(770, 420, 380, 540), left, right)
+	var physical := Transform2D(0.0, Vector2(1024.0 / 1920, 1024.0 / 1920), 0.0, Vector2.ZERO)
+	_check(scaled.fits and Rect2(0, 0, 1024, 768).encloses(physical * scaled.left) and Rect2(0, 0, 1024, 768).encloses(physical * scaled.right), "4:3 expand canvas transforms the returned rectangles to actual screen bounds")
+
+
+func _test_measured_box_flow() -> void:
+	var flow := MeasuredBoxFlowScript.new()
+	flow.size.x = 210
+	flow.column_gap = 10
+	flow.row_gap = 7
+	root.add_child(flow)
+	var boxes: Array[Control] = []
+	for extent: Vector2 in [Vector2(90, 40), Vector2(100, 30), Vector2(70, 65)]:
+		var box := Control.new()
+		box.custom_minimum_size = extent
+		flow.add_child(box)
+		boxes.append(box)
+	await process_frame
+	await process_frame
+	_check(boxes[0].position == Vector2.ZERO and boxes[1].position == Vector2(100, 0) and boxes[2].position == Vector2(0, 47), "measured boxes retain order and wrap at the available width")
+	_check(flow.get_combined_minimum_size() == Vector2(100, 112), "wrapped height includes the tallest child on each row")
+	boxes[1].hide()
+	await process_frame
+	await process_frame
+	_check(boxes[2].position == Vector2(100, 0) and flow.get_combined_minimum_size().y == 65, "hidden entries leave no gap")
+	flow.maximum_columns = 1
+	flow.expand_items = true
+	await process_frame
+	await process_frame
+	_check(boxes[2].position.y == 47 and boxes[0].size.x == 210, "a full-width single column fills the reading panel")
+	flow.maximum_columns = 0
+	flow.expand_items = false
+	flow.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	await process_frame
+	await process_frame
+	_check(boxes[0].position.x == 120 and boxes[2].position.x == 40, "right-to-left ordering starts at the leading edge")
+	for box in boxes:
+		box.hide()
+	_check(flow.get_combined_minimum_size() == Vector2.ZERO, "empty box groups reserve no space")
+	var paragraph := Label.new()
+	paragraph.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	paragraph.text = "A localized explanation that wraps over multiple lines when the available width changes."
+	flow.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	flow.expand_items = true
+	flow.add_child(paragraph)
+	for frame in 4:
+		await process_frame
+	var wide_height := flow.get_combined_minimum_size().y
+	flow.size.x = 106
+	for frame in 4:
+		await process_frame
+	_check(paragraph.size.x == 106 and flow.get_combined_minimum_size().y > wide_height, "reflowed text increases the parent scroll extent after resizing")
+	flow.free()
